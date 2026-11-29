@@ -161,6 +161,20 @@ export const restTimer = {
   },
 };
 
+// −15, +15 and "Salta" pressed on the Lock Screen: the activity has moved already; the timer here
+// follows, with its alarm and the panel in the app.
+try {
+  RestActivity?.addListener?.('onAction', ({ action, seconds }) => {
+    if (action === 'adjust' && seconds !== 0) restTimer.adjust(seconds);
+    else if (action === 'skip') {
+      restTimer.markEnded();
+      restTimer.stop();
+    }
+  });
+} catch {
+  // A build without the buttons.
+}
+
 export function useRestTimer(): RestState | null {
   return useSyncExternalStore(subscribe, () => state);
 }

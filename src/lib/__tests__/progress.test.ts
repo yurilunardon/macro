@@ -141,3 +141,18 @@ describe('times of a period', () => {
     expect(compareTimes(90, null, range)).toBeNull();
   });
 });
+
+describe('heatmap', () => {
+  it('levels days by their sets on a fixed scale', async () => {
+    const { heatLevel } = await import('../progress');
+    expect([0, 1, 7, 8, 13, 14, 19, 20, 30].map((s) => heatLevel(s))).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 4]);
+  });
+  it('lays a year out in Monday-first weeks, naming each month once', async () => {
+    const { yearWeeks } = await import('../progress');
+    const weeks = yearWeeks(2026);
+    expect(weeks[0].days[0]).toBeNull();
+    expect(weeks[0].days[3]).toBe('2026-01-01');
+    expect(weeks.flatMap((w) => w.days).filter(Boolean)).toHaveLength(365);
+    expect(weeks.map((w) => w.month).filter(Boolean)).toEqual(['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic']);
+  });
+});

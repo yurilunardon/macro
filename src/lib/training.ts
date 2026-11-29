@@ -176,7 +176,11 @@ export type SetRowText = {
   warmUp: boolean;
   /** "80 kg", "+10 kg"; null without a load. */
   weight: string | null;
+  /** The same without the unit, for a column that has it in its heading: "80", "+10". */
+  load: string | null;
   reps: string | null;
+  /** The reps alone: "9". */
+  count: string | null;
   time: string | null;
   /** Reps (or seconds) outside the range planned, for a normal set or one to failure. */
   outside: 'above' | 'below' | null;
@@ -194,7 +198,9 @@ export function setRows(sets: readonly SetValues[], kind: ExerciseKind, range: {
       badge,
       warmUp: set.type === 'warmup',
       weight: load === null ? null : `${kind === 'bodyweight' ? '+' : ''}${formatNumber(load, 2)} kg`,
+      load: load === null ? null : `${kind === 'bodyweight' ? '+' : ''}${formatNumber(load, 2)}`,
       reps: kind === 'time' || set.reps === null ? null : `${set.reps} rip`,
+      count: kind === 'time' || set.reps === null ? null : String(set.reps),
       time: kind === 'time' && set.seconds !== null ? timeText(set.seconds) : null,
       outside: checked && counted > range.max ? 'above' : checked && counted < range.min ? 'below' : null,
     };
@@ -423,21 +429,29 @@ export function bestOneRepMax(sets: readonly LoggedSet[]): number | null {
   return best;
 }
 
-/** The symbols a training day can have, with what each says, in the order they are offered. */
+/**
+ * The symbols a training day can have, with what each says and its colour, in the order they are
+ * offered. The colour goes with the symbol wherever the day shows: program, day, history.
+ */
 export const DAY_ICON_CHOICES = [
-  { icon: 'figure.strengthtraining.traditional', label: 'Spinta' },
-  { icon: 'figure.rower', label: 'Tirata' },
-  { icon: 'figure.step.training', label: 'Gambe' },
-  { icon: 'figure.arms.open', label: 'Parte alta' },
-  { icon: 'figure.stairs', label: 'Parte bassa' },
-  { icon: 'figure.cross.training', label: 'Total body' },
-  { icon: 'dumbbell.fill', label: 'Braccia' },
-  { icon: 'figure.core.training', label: 'Core' },
-  { icon: 'figure.strengthtraining.functional', label: 'Funzionale' },
-  { icon: 'figure.highintensity.intervaltraining', label: 'HIIT' },
-  { icon: 'figure.run', label: 'Corsa' },
-  { icon: 'figure.flexibility', label: 'Mobilità' },
+  { icon: 'figure.strengthtraining.traditional', label: 'Spinta', color: 'orange' },
+  { icon: 'figure.rower', label: 'Tirata', color: 'blue' },
+  { icon: 'figure.step.training', label: 'Gambe', color: 'purple' },
+  { icon: 'figure.arms.open', label: 'Parte alta', color: 'teal' },
+  { icon: 'figure.stairs', label: 'Parte bassa', color: 'indigo' },
+  { icon: 'figure.cross.training', label: 'Total body', color: 'green' },
+  { icon: 'dumbbell.fill', label: 'Braccia', color: 'red' },
+  { icon: 'figure.core.training', label: 'Core', color: 'yellow' },
+  { icon: 'figure.strengthtraining.functional', label: 'Funzionale', color: 'pink' },
+  { icon: 'figure.highintensity.intervaltraining', label: 'HIIT', color: 'red' },
+  { icon: 'figure.run', label: 'Corsa', color: 'green' },
+  { icon: 'figure.flexibility', label: 'Mobilità', color: 'teal' },
 ] as const;
+
+/** The colour of a day's symbol: one of the calendar's system colours. */
+export function dayColor(icon: DayIcon): (typeof DAY_ICON_CHOICES)[number]['color'] {
+  return DAY_ICON_CHOICES.find((c) => c.icon === icon)?.color ?? 'green';
+}
 
 /** SF Symbol for a training day. */
 export type DayIcon = (typeof DAY_ICON_CHOICES)[number]['icon'];

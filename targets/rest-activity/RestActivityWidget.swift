@@ -1,18 +1,9 @@
 import ActivityKit
+import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// The same struct, field for field, as in modules/rest-activity/ios/RestActivityModule.swift:
-/// ActivityKit pairs the app's activity with this widget by this type.
-struct RestAttributes: ActivityAttributes {
-  public struct ContentState: Codable, Hashable {
-    var startedAt: Date
-    var endsAt: Date
-    var label: String
-  }
-
-  var title: String
-}
+// RestAttributes and the buttons' intents are in _shared/RestShared.swift, built into the app too.
 
 @main
 struct FuelWidgets: WidgetBundle {
@@ -61,6 +52,9 @@ struct RestLiveActivity: Widget {
               .font(.footnote)
               .foregroundStyle(.secondary)
               .lineLimit(1)
+            if !over {
+              RestButtons(height: 36)
+            }
           }
           .padding(.horizontal, 4)
         }
@@ -112,6 +106,9 @@ private struct LockScreenRest: View {
         }
       }
       RestBar(state: state, over: over)
+      if !over {
+        RestButtons(height: 40)
+      }
     }
     .padding(16)
   }
@@ -150,5 +147,34 @@ private struct RestBar: View {
       }
       .tint(accent)
     }
+  }
+}
+
+/// −15 s, +15 s and Salta, working with the phone locked: their intents run in the app, which moves
+/// the rest and its alarm (see _shared/RestShared.swift).
+private struct RestButtons: View {
+  let height: CGFloat
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Button(intent: RestAdjustIntent(seconds: -15)) {
+        Text("−15 s").frame(maxWidth: .infinity, minHeight: height)
+      }
+      .tint(Color.white.opacity(0.18))
+      .foregroundStyle(.white)
+      Button(intent: RestAdjustIntent(seconds: 15)) {
+        Text("+15 s").frame(maxWidth: .infinity, minHeight: height)
+      }
+      .tint(Color.white.opacity(0.18))
+      .foregroundStyle(.white)
+      Button(intent: RestSkipIntent()) {
+        Text("Salta").frame(maxWidth: .infinity, minHeight: height)
+      }
+      .tint(accent)
+      .foregroundStyle(.black)
+    }
+    .font(.subheadline.weight(.semibold).monospacedDigit())
+    .buttonStyle(.borderedProminent)
+    .buttonBorderShape(.capsule)
   }
 }

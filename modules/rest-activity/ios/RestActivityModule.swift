@@ -2,7 +2,7 @@ import ActivityKit
 import ExpoModulesCore
 
 /// The rest between sets, on the Lock Screen and in the Dynamic Island. The same struct, field for
-/// field, is in targets/rest-activity/RestActivityWidget.swift: ActivityKit pairs the app's
+/// field, is in targets/rest-activity/_shared/RestShared.swift: ActivityKit pairs the app's
 /// activity with the widget that draws it by this type.
 struct RestAttributes: ActivityAttributes {
   public struct ContentState: Codable, Hashable {
@@ -21,8 +21,30 @@ struct RestAttributes: ActivityAttributes {
 /// (a timer text), so nothing has to be sent while the phone is locked; once the rest is over the
 /// activity goes stale and the widget says so.
 public class RestActivityModule: Module {
+  private var observer: NSObjectProtocol?
+
   public func definition() -> ModuleDefinition {
     Name("RestActivity")
+
+    /// A button pressed on the Lock Screen: −15, +15 or skip, already done to the activity by the
+    /// intent (targets/rest-activity/_shared/RestShared.swift); JS moves its timer to match.
+    Events("onAction")
+
+    OnCreate {
+      self.observer = NotificationCenter.default.addObserver(forName: Notification.Name("FuelRestAction"), object: nil, queue: .main) { [weak self] note in
+        let info = note.userInfo ?? [:]
+        self?.sendEvent("onAction", [
+          "action": info["action"] as? String ?? "",
+          "seconds": info["seconds"] as? Int ?? 0,
+        ])
+      }
+    }
+
+    OnDestroy {
+      if let observer = self.observer {
+        NotificationCenter.default.removeObserver(observer)
+      }
+    }
 
     Function("isEnabled") { () -> Bool in
       ActivityAuthorizationInfo().areActivitiesEnabled

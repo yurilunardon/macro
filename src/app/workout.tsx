@@ -34,6 +34,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle } from 'react-native-svg';
 import Sortable from 'react-native-sortables';
 
 import { AppText } from '@/components/app-text';
@@ -77,7 +78,7 @@ import { useSettled } from '@/hooks/use-settled';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { useTheme } from '@/hooks/use-theme';
 import { isWarmUp, loadIncrement, muscleLabel } from '@/lib/exercises';
-import { formatNumber, numberToInput, parseDecimal } from '@/lib/format';
+import { countLabel, formatNumber, numberToInput, parseDecimal } from '@/lib/format';
 import {
   allSetsDone,
   bestOneRepMax,
@@ -820,13 +821,25 @@ const ExerciseBlock = memo(function ExerciseBlock({ item: given, currentSetId, t
               <AppText variant="headline" tone={shownComplete ? 'text' : 'accent'} numberOfLines={collapsed ? 1 : undefined}>
                 {names.title}
               </AppText>
-              <AppText variant="footnote" tone={holdsCurrent ? 'accent' : 'textSecondary'} weight={holdsCurrent ? '600' : undefined} numberOfLines={1}>
-                {holdsCurrent
-                  ? `Ora: serie ${currentIndex + 1} di ${item.sets.length}`
-                  : shownComplete && best
-                  ? `${item.sets.length === 1 ? '1 serie' : `${item.sets.length} serie`} · migliore ${formatSet(best, exercise.kind)}`
-                  : [names.subtitle, plan ? `${item.sets.length === 1 ? '1 serie' : `${item.sets.length} serie`} · ${plan.min}–${plan.max} ${timed ? 's' : 'rip'}` : muscleLabel(exercise.muscle)].filter(Boolean).join(' · ')}
-              </AppText>
+              {collapsed && !shownComplete ? (
+                // Folded: how far along with little bars, and the plan in short, which never gets cut.
+                <View style={styles.foldedLine}>
+                  <MiniBars sets={item.sets} />
+                  <AppText variant="footnote" tone="textSecondary" numeric numberOfLines={1}>
+                    {item.sets.some((set) => set.done)
+                      ? [`${item.sets.filter((set) => set.done).length} di ${item.sets.length}`, plan ? `${plan.min}–${plan.max} ${timed ? 's' : 'rip'}` : null].filter(Boolean).join(' · ')
+                      : plan
+                        ? `${item.sets.length} × ${plan.min}–${plan.max}${timed ? ' s' : ''}`
+                        : countLabel(item.sets.length, 'serie', 'serie')}
+                  </AppText>
+                </View>
+              ) : (
+                <AppText variant="footnote" tone="textSecondary" numberOfLines={2}>
+                  {shownComplete && best
+                    ? `${item.sets.length === 1 ? '1 serie' : `${item.sets.length} serie`} · migliore ${formatSet(best, exercise.kind)}`
+                    : [names.subtitle, plan ? `${item.sets.length === 1 ? '1 serie' : `${item.sets.length} serie`} · ${plan.min}–${plan.max} ${timed ? 's' : 'rip'}` : muscleLabel(exercise.muscle)].filter(Boolean).join(' · ')}
+                </AppText>
+              )}
             </Animated.View>
           </Pressable>
           </Sortable.Handle>
@@ -882,16 +895,16 @@ const ExerciseBlock = memo(function ExerciseBlock({ item: given, currentSetId, t
             <View style={styles.adviceText}>
               <View style={styles.adviceTitle}>
                 <AppText variant="headline" numeric numberOfLines={1} style={styles.shrink}>
-                  {advice.weight !== null ? `${formatNumber(advice.weight, 2)} kg` : adviceTitle(advice, exercise.kind)}
+                  {advice.weight !== null ? `Oggi ${formatNumber(advice.weight, 2)} kg` : adviceTitle(advice, exercise.kind)}
                 </AppText>
                 {advice.weight !== null && lastTop !== null ? (
-                  <AppText variant="footnote" weight="600" numeric tone={advice.direction === 'up' ? 'accent' : 'warning'}>
-                    {`${advice.direction === 'up' ? '↑' : '↓'} ${formatNumber(Math.abs(advice.weight - lastTop), 2)} kg`}
+                  <AppText variant="footnote" weight="700" numeric tone={advice.direction === 'up' ? 'accent' : 'warning'}>
+                    {`${advice.direction === 'up' ? '+' : '−'}${formatNumber(Math.abs(advice.weight - lastTop), 2)} kg`}
                   </AppText>
                 ) : null}
               </View>
               <AppText variant="footnote" tone="textSecondary" numeric>
-                {adviceReason(advice, timed, plan, advice.weight !== null)}
+                {adviceReason(advice, timed, plan, advice.weight !== null ? lastTop : null)}
               </AppText>
             </View>
             {advice.weight !== null && weight !== advice.weight && item.sets.some((set) => !set.done) ? (
@@ -1446,11 +1459,19 @@ function WorkoutHead({
   );
 }
 
-/** Why: what was done last time, against the plan. "Consigliato: l’ultima volta 12 · 12 · 12 rip, tutte al massimo". */
-function adviceReason(advice: Progression, timed: boolean, plan: { min: number; max: number } | null, load: boolean): string {
-  const done = `${load ? 'Consigliato: l’ultima volta' : 'L’ultima volta'} ${advice.counts.join(' · ')} ${timed ? 's' : 'rip'}`;
-  if (!plan) return done;
-  return `${done}, ${advice.direction === 'up' ? 'tutte al massimo' : `sotto ${plan.min}${timed ? ' s' : ''}`}`;
+/**
+ * Why, in a whole sentence with the numbers of last time: "L’ultima volta 55 kg per 12, 12, 12: il
+ * massimo di 8–12. Sei pronto a salire." or "…per 7, 6, 6: sotto le 8 che volevi. Scendi un po’
+ * per tornare tra 8 e 12."
+ */
+function adviceReason(advice: Progression, timed: boolean, plan: { min: number; max: number } | null, lastLoad: number | null): string {
+  const unit = timed ? ' s' : '';
+  const counts = advice.counts.join(', ');
+  const done = lastLoad !== null ? `L’ultima volta ${formatNumber(lastLoad, 2)} kg per ${counts}${unit}` : `L’ultima volta ${counts}${timed ? ' s' : ' rip'}`;
+  if (!plan) return `${done}.`;
+  if (advice.direction === 'up') return `${done}: il massimo di ${plan.min}–${plan.max}${unit}. Sei pronto a salire.`;
+  const wanted = `sotto ${timed ? `i ${plan.min} s` : `le ${plan.min}`} che volevi`;
+  return lastLoad !== null ? `${done}: ${wanted}. Scendi un po’ per tornare tra ${plan.min} e ${plan.max}${unit}.` : `${done}: ${wanted}.`;
 }
 
 /** "Aggiungi carico", "Rendilo più facile": what last time asks of today, with no load to name. */
@@ -1459,6 +1480,18 @@ function adviceTitle(advice: Progression, kind: WorkoutExercise['exercise']['kin
   if (kind === 'time') return up ? 'Rendilo più difficile' : 'Rendilo più facile';
   if (kind === 'bodyweight') return up ? 'Aggiungi carico' : 'Togli carico o ripetizioni';
   return up ? 'Aumenta il carico' : 'Riduci il carico';
+}
+
+/** The sets of a folded exercise as little bars, the ones done filled: the bars of the open one, small. */
+function MiniBars({ sets }: { sets: readonly WorkoutSet[] }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.miniBars} accessible={false}>
+      {sets.slice(0, 10).map((set) => (
+        <View key={set.id} style={[styles.miniBar, { backgroundColor: set.done ? theme.accent : theme.textTertiary }, !set.done && styles.miniBarEmpty]} />
+      ))}
+    </View>
+  );
 }
 
 /** The heaviest set (by estimated 1RM, or reps, or seconds) of an exercise, for its folded line. */
@@ -1470,7 +1503,8 @@ function bestSet(sets: readonly WorkoutSet[]): WorkoutSet | null {
 }
 
 /**
- * The rest, big at the bottom of the screen: countdown, what comes next, −15 / +15 and skip.
+ * The rest, in a capsule at the bottom of the screen: a ring that empties, the countdown, what
+ * comes next, −15 / +15 and skip.
  * When it is over it turns into "Vai!" and stays, with the phone buzzing, until "Vai" is
  * pressed or the next set is ticked.
  */
@@ -1527,53 +1561,48 @@ function RestBar() {
   const fraction = Math.max(0, Math.min(1, left / rest.total));
   const barColor = over ? theme.accent : fraction > 0.5 ? mix(theme.ringCloser, theme.ringOnTarget, (fraction - 0.5) * 2) : mix(theme.ringFar, theme.ringCloser, fraction * 2);
 
+  // A capsule as tall as the tab bar: a ring that empties, the time with what comes next under
+  // it, and the buttons. It covers little of the sets.
   const content = (
-    <>
-      <View style={styles.restTop}>
-        <View style={styles.flex}>
-          <View>
-            <AppText variant="footnote" weight="600" tone={over ? 'accent' : 'textSecondary'}>
-              {skipping ? 'RECUPERO SALTATO' : over ? 'RECUPERO FINITO' : 'RECUPERO'}
+    <View style={styles.restTop}>
+      <RestRing fraction={skipping ? 0 : over ? 1 : fraction} color={barColor} />
+      <View style={styles.restText}>
+        {bump ? (
+          // Above the time, where nothing else is.
+          <Animated.View key={bump.id} entering={FLOAT_UP} style={styles.bump}>
+            <AppText variant="caption" weight="700" tone="warning" numeric>
+              {bump.label}
             </AppText>
-            {bump ? (
-              // Beside the label, in the free space above the buttons.
-              <Animated.View key={bump.id} entering={FLOAT_UP} style={styles.bump}>
-                <AppText variant="footnote" weight="700" tone="warning" numeric>
-                  {bump.label}
-                </AppText>
-              </Animated.View>
-            ) : null}
-          </View>
-          <Animated.View style={[styles.restTimeRow, popStyle]}>
-            {skipping ? (
-              <Animated.View key="skipped" entering={SKIPPED_IN} style={styles.skipped}>
-                <Icon name="forward.end.fill" size={26} tone="textSecondary" />
-                <AppText style={[styles.restTime, { color: theme.textSecondary }]}>Saltato</AppText>
-              </Animated.View>
-            ) : (
-              <AppText numeric style={[styles.restTime, { color: over ? theme.accent : theme.text }]}>
-                {over ? 'Vai!' : formatDuration(Math.max(0, left))}
-              </AppText>
-            )}
           </Animated.View>
-        </View>
-        {over || skipping ? null : (
-          <>
-            <RestButton label="−15" accessibilityLabel="Togli 15 secondi" disabled={left <= 15} onPress={() => adjust(-15)} />
-            <RestButton label="+15" accessibilityLabel="Aggiungi 15 secondi" onPress={() => adjust(15)} />
-          </>
-        )}
-        {over ? (
-          <RestButton label="Vai" accessibilityLabel="Inizia la prossima serie" onPress={() => restTimer.stop()} prominent pulse />
-        ) : skipping ? null : (
-          <RestButton label="Salta" accessibilityLabel="Salta il recupero" onPress={skip} prominent />
-        )}
+        ) : null}
+        <Animated.View style={[styles.restTimeRow, popStyle]}>
+          {skipping ? (
+            <Animated.View key="skipped" entering={SKIPPED_IN} style={styles.skipped}>
+              <Icon name="forward.end.fill" size={15} tone="textSecondary" />
+              <AppText style={[styles.restTime, { color: theme.textSecondary }]}>Saltato</AppText>
+            </Animated.View>
+          ) : (
+            <AppText numeric style={[styles.restTime, { color: over ? theme.accent : theme.text }]}>
+              {over ? 'Vai!' : formatDuration(Math.max(0, left))}
+            </AppText>
+          )}
+        </Animated.View>
+        <AppText variant="caption" tone="textSecondary" numberOfLines={1}>
+          {over ? 'Recupero finito' : rest.label.replace(/^Prossima serie: |^Prossimo esercizio: /, 'Poi: ')}
+        </AppText>
       </View>
-      <ProgressBar value={skipping ? 0 : Math.max(0, left)} target={rest.total} color={barColor} height={6} />
-      <AppText variant="footnote" tone="textSecondary" numberOfLines={1}>
-        {rest.label}
-      </AppText>
-    </>
+      {over || skipping ? null : (
+        <>
+          <RestButton label="−15" accessibilityLabel="Togli 15 secondi" disabled={left <= 15} onPress={() => adjust(-15)} />
+          <RestButton label="+15" accessibilityLabel="Aggiungi 15 secondi" onPress={() => adjust(15)} />
+        </>
+      )}
+      {over ? (
+        <RestButton label="Vai" accessibilityLabel="Inizia la prossima serie" onPress={() => restTimer.stop()} prominent pulse />
+      ) : skipping ? null : (
+        <RestButton label="Salta" accessibilityLabel="Salta il recupero" onPress={skip} prominent />
+      )}
+    </View>
   );
 
   // It rises into place when a set is ticked and drops away when done; a skipped one has
@@ -1591,6 +1620,35 @@ function RestBar() {
         <View style={[styles.restBar, styles.restSolid, { backgroundColor: theme.card, borderColor: theme.separator }]}>{content}</View>
       )}
     </Animated.View>
+  );
+}
+
+const RING = 36;
+const RING_STROKE = 4;
+
+/** The rest left, as a ring that empties in the colour of the time left. */
+function RestRing({ fraction, color }: { fraction: number; color: string }) {
+  const theme = useTheme();
+  const radius = (RING - RING_STROKE) / 2;
+  const length = 2 * Math.PI * radius;
+  return (
+    <Svg width={RING} height={RING} accessible={false}>
+      <Circle cx={RING / 2} cy={RING / 2} r={radius} stroke={theme.track} strokeWidth={RING_STROKE} fill="none" />
+      {fraction > 0 ? (
+        <Circle
+          cx={RING / 2}
+          cy={RING / 2}
+          r={radius}
+          stroke={color}
+          strokeWidth={RING_STROKE}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${length} ${length}`}
+          strokeDashoffset={length * (1 - fraction)}
+          transform={`rotate(-90 ${RING / 2} ${RING / 2})`}
+        />
+      ) : null}
+    </Svg>
   );
 }
 
@@ -1732,6 +1790,10 @@ const styles = StyleSheet.create({
   adviceText: { flex: 1, gap: 2 },
   adviceTitle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs + 2 },
   shrink: { flexShrink: 1 },
+  foldedLine: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: 3 },
+  miniBars: { flexDirection: 'row', gap: 3 },
+  miniBar: { width: 12, height: 4, borderRadius: 2 },
+  miniBarEmpty: { opacity: 0.5 },
   adviceButton: { paddingHorizontal: Spacing.md, height: 28, borderRadius: 14, justifyContent: 'center' },
   exerciseHeader: {
     flexDirection: 'row',
@@ -1779,23 +1841,24 @@ const styles = StyleSheet.create({
   warmUp: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingLeft: Spacing.lg, paddingRight: Spacing.md, paddingVertical: Spacing.sm, minHeight: 60 },
   keyButton: { minWidth: 64, height: 40, paddingHorizontal: Spacing.md, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   restTimeRow: { alignSelf: 'flex-start', transformOrigin: 'left center' },
-  bump: { position: 'absolute', left: 84, top: 0, width: 64 },
+  bump: { position: 'absolute', right: 0, top: -2 },
   restBar: {
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-    gap: Spacing.sm,
-    borderRadius: 28,
+    paddingLeft: Spacing.md,
+    paddingRight: 6,
+    paddingVertical: 6,
+    borderRadius: 32,
     borderCurve: 'continuous',
     overflow: 'hidden',
   },
   restSolid: { borderWidth: StyleSheet.hairlineWidth, boxShadow: '0 10px 30px rgba(0, 0, 0, 0.22)' },
-  restTop: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  restTime: { fontSize: 44, lineHeight: 50, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  restTop: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 52 },
+  restText: { flex: 1, minWidth: 0, marginLeft: 6 },
+  restTime: { fontSize: 22, lineHeight: 26, fontWeight: '700', fontVariant: ['tabular-nums'] },
   restButton: {
-    minWidth: 56,
-    height: 48,
-    paddingHorizontal: Spacing.md,
-    borderRadius: 24,
+    minWidth: 46,
+    height: 44,
+    paddingHorizontal: 10,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },

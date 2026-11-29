@@ -434,6 +434,8 @@ export type WorkoutSummary = {
   workSets: number;
   tonnage: number;
   times: SetTimeTotals;
+  /** Exercises whose best estimated 1RM beat every earlier session, as at the end of the workout. */
+  records: number;
 };
 
 /** Finished workouts, newest first. */
@@ -445,12 +447,13 @@ export async function getWorkoutHistory(db: SQLiteDatabase, limit = 500): Promis
   );
   if (workouts.length === 0) return [];
   const ids = workouts.map((w) => w.id);
-  const sets = await db.getAllAsync<SetRow & { workout_id: number; name: string; position_ex: number }>(
-    `SELECT s.*, we.workout_id, e.name, we.position AS position_ex
+  const sets = await db.getAllAsync<SetRow & { workout_id: number; exercise_id: number; name: string; position_ex: number }>(
+    `SELECT s.*, we.workout_id, we.exercise_id, e.name, we.position AS position_ex
      FROM workout_sets s JOIN workout_exercises we ON we.id = s.workout_exercise_id JOIN exercises e ON e.id = we.exercise_id
      WHERE we.workout_id IN (${ids.map(() => '?').join(', ')}) ORDER BY we.position, s.position`,
     ...ids,
   );
+  const records = countRecords(workouts, sets);
   return workouts.map((w) => {
     const own = sets.filter((s) => s.workout_id === w.id);
     const logged = own.map(setFromRow);
@@ -466,8 +469,38 @@ export async function getWorkoutHistory(db: SQLiteDatabase, limit = 500): Promis
       workSets: logged.filter(isWorkSet).length,
       tonnage: tonnage(logged),
       times: setTimeTotals(logged),
+      records: records.get(w.id) ?? 0,
     };
   });
+}
+
+/**
+ * The records of each workout, oldest to newest in one pass: an exercise's best estimated 1RM that
+ * beats every earlier session of it, as getRecords says for one workout. Only the workouts loaded
+ * count as earlier: with the usual limit, all of them.
+ */
+function countRecords(workouts: readonly { id: number; started_at: string }[], sets: readonly (SetRow & { workout_id: number; exercise_id: number })[]): Map<number, number> {
+  const best = new Map<number, number>();
+  const counts = new Map<number, number>();
+  for (const w of [...workouts].sort((a, b) => a.started_at.localeCompare(b.started_at))) {
+    const byExercise = new Map<number, LoggedSet[]>();
+    for (const s of sets) {
+      if (s.workout_id !== w.id) continue;
+      const list = byExercise.get(s.exercise_id) ?? [];
+      list.push(setFromRow(s));
+      byExercise.set(s.exercise_id, list);
+    }
+    let count = 0;
+    for (const [exercise, list] of byExercise) {
+      const now = bestOneRepMax(list);
+      if (now === null) continue;
+      const before = best.get(exercise) ?? 0;
+      if (before > 0 && now > before) count += 1;
+      if (now > before) best.set(exercise, now);
+    }
+    counts.set(w.id, count);
+  }
+  return counts;
 }
 
 export type ExerciseSession = { workoutId: number; date: DateKey; startedAt: string; sets: LoggedSet[]; oneRepMax: number | null };

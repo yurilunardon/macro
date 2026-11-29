@@ -15,7 +15,7 @@ export default function TrainingLayout() {
       <Stack.Screen name="day" options={{ title: '' }} />
       <Stack.Screen name="exercises" options={{ title: 'Esercizi' }} />
       <Stack.Screen name="exercise" options={{ title: 'Esercizio' }} />
-      <Stack.Screen name="history" options={{ title: 'Storico' }} />
+      <Stack.Screen name="history" options={{ ...LARGE_TITLE, title: 'Storico' }} />
       <Stack.Screen name="muscle" options={{ title: 'Muscolo' }} />
       <Stack.Screen name="session" options={{ title: 'Allenamento' }} />
       <Stack.Screen name="progress" options={{ title: 'Progressi' }} />

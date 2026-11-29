@@ -17,7 +17,6 @@ import { Icon } from './icon';
 import { DayRing } from './plan-day';
 
 const TONE: Record<MuscleLevel, 'accent' | 'warning' | 'danger'> = { good: 'accent', low: 'warning', bad: 'danger' };
-const SOFT: Record<MuscleLevel, 'accentSoft' | 'warningSoft' | 'dangerSoft'> = { good: 'accentSoft', low: 'warningSoft', bad: 'dangerSoft' };
 const RANK: Record<MuscleLevel, number> = { bad: 0, low: 1, good: 2 };
 /** The scale of a muscle's line, in weekly sets: the zone that makes it grow sits in the middle. */
 const SCALE = 24;
@@ -39,16 +38,20 @@ export function ProgramValidity({ programId, onOpen }: { programId: number; onOp
     );
   }
   const muscles = [...data.muscles].sort((a, b) => RANK[a.level] - RANK[b.level] || a.sets - b.sets);
+  const others = muscles.filter((m) => m.level === 'good');
   return (
     <View>
-      <Verdict data={data} />
+      <Verdict data={data} onOpen={(muscle) => onOpen(muscle, null)} />
 
-      <SectionTitle>Muscoli</SectionTitle>
-      <ListGroup>
-        {muscles.map((m) => (
-          <MuscleRow key={m.muscle} check={m} onPress={() => onOpen(m.muscle, null)} />
-        ))}
-      </ListGroup>
+      {/* Those to fix are in the card above, with what they lack: here the others, with their line. */}
+      {others.length > 0 ? <SectionTitle>{others.length < muscles.length ? 'Gli altri muscoli' : 'Muscoli'}</SectionTitle> : null}
+      {others.length > 0 ? (
+        <ListGroup>
+          {others.map((m) => (
+            <MuscleRow key={m.muscle} check={m} onPress={() => onOpen(m.muscle, null)} />
+          ))}
+        </ListGroup>
+      ) : null}
       <SectionFooter>
         {`Serie a settimana. Per crescere ne servono tra ${WEEKLY_SETS.low} e ${WEEKLY_SETS.high}: dove un muscolo aiuta soltanto, una serie conta metà. `}
         {data.assumed
@@ -61,10 +64,10 @@ export function ProgramValidity({ programId, onOpen }: { programId: number; onOp
 }
 
 /**
- * At the top: a ring with how many muscles get enough sets to grow, and beside it only the names
- * of those that do not, each in its colour. How often the program comes up is said under the list.
+ * At the top, one card: a ring with how many muscles get enough sets to grow, and under it, the
+ * muscles that do not, each with the sets it lacks in its colour. A tap opens one, with what to add.
  */
-function Verdict({ data }: { data: ProgramCheck }) {
+function Verdict({ data, onOpen }: { data: ProgramCheck; onOpen: (muscle: Muscle) => void }) {
   const theme = useTheme();
   const good = data.muscles.filter((m) => m.level === 'good').length;
   const total = data.muscles.length;
@@ -72,27 +75,44 @@ function Verdict({ data }: { data: ProgramCheck }) {
 
   return (
     <View style={[styles.verdict, { backgroundColor: theme.card }]}>
-      <DayRing done={good} total={total} size={88} stroke={9} label={`${good} muscoli a posto su ${total}`} />
-      <View style={styles.verdictText}>
-        <AppText variant="headline">{lacking.length === 0 ? 'Tutti i muscoli a posto' : 'Muscoli a posto'}</AppText>
-        {lacking.length > 0 ? (
-          <View style={styles.chips}>
-            {lacking.map((m) => (
-              <View key={m.muscle} style={[styles.chip, { backgroundColor: theme[SOFT[m.level]] }]}>
-                <AppText variant="footnote" weight="600" style={{ color: theme[TONE[m.level]] }}>
-                  {muscleLabel(m.muscle)}
-                </AppText>
-              </View>
-            ))}
-          </View>
-        ) : (
-          <AppText variant="subhead" tone="textSecondary">
-            Ognuno ha le serie che servono per crescere.
+      <View style={styles.verdictHead}>
+        <DayRing done={good} total={total} size={88} stroke={9} label={`${good} muscoli a posto su ${total}`} />
+        <View style={styles.verdictText}>
+          <AppText variant="headline" numeric>
+            {lacking.length === 0 ? 'Tutti i muscoli a posto' : `${good} su ${total} a posto`}
           </AppText>
-        )}
+          <AppText variant="subhead" tone="textSecondary">
+            {lacking.length === 0
+              ? 'Ognuno ha le serie che servono per crescere.'
+              : lacking.length === 1
+                ? 'Uno ha meno serie di quelle che servono per crescere.'
+                : `${lacking.length} hanno meno serie di quelle che servono per crescere.`}
+          </AppText>
+        </View>
       </View>
+      {lacking.map((m) => (
+        <Pressable
+          key={m.muscle}
+          onPress={() => onOpen(m.muscle)}
+          accessibilityRole="button"
+          accessibilityLabel={`${muscleLabel(m.muscle)}: ${missingLabel(m.missing)}`}
+          style={({ pressed }) => [styles.lacking, { borderTopColor: theme.separator }, pressed && styles.pressed]}>
+          <View style={[styles.dot, { backgroundColor: theme[TONE[m.level]] }]} />
+          <AppText style={styles.flex} numberOfLines={1}>
+            {muscleLabel(m.muscle)}
+          </AppText>
+          <AppText variant="subhead" weight="600" numeric style={{ color: theme[TONE[m.level]] }}>
+            {missingLabel(m.missing).toLowerCase()}
+          </AppText>
+          <Icon name="chevron.right" size={13} tone="textTertiary" weight="semibold" />
+        </Pressable>
+      ))}
     </View>
   );
+}
+
+function missingLabel(missing: number): string {
+  return missing === 1 ? 'Manca 1 serie' : `Mancano ${missing} serie`;
 }
 
 /** A muscle: its name and how it is doing, a short line against the zone, its weekly sets. */
@@ -104,9 +124,7 @@ function MuscleRow({ check, onPress }: { check: MuscleCheck; onPress: () => void
   const weak = check.parts.filter((p) => p.level !== 'good');
   const subtitle =
     check.level !== 'good'
-      ? check.missing === 1
-        ? 'Manca 1 serie'
-        : `Mancano ${check.missing} serie`
+      ? missingLabel(check.missing)
       : weak.length > 0
         ? `Poco: ${joinNames(weak.map((p) => partLabel(p.part).toLowerCase()))}`
         : levelLabel(check.level);
@@ -148,10 +166,12 @@ function formatTimes(times: number): string {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   loading: { paddingVertical: Spacing.xxl, alignItems: 'center' },
-  verdict: { borderRadius: Radius.lg, borderCurve: 'continuous', padding: Spacing.lg, flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
-  verdictText: { flex: 1, gap: Spacing.sm },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, borderCurve: 'continuous' },
+  verdict: { borderRadius: Radius.lg, borderCurve: 'continuous', paddingHorizontal: Spacing.lg, paddingTop: Spacing.lg, paddingBottom: Spacing.sm },
+  verdictHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg, paddingBottom: Spacing.md },
+  verdictText: { flex: 1, gap: 2 },
+  lacking: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 44, borderTopWidth: StyleSheet.hairlineWidth },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  pressed: { opacity: 0.6 },
   muscle: { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, gap: Spacing.sm },
   muscleHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   track: { height: 6, borderRadius: 3, overflow: 'hidden' },

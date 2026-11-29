@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { AppText } from '@/components/app-text';
@@ -12,9 +13,9 @@ import { getPeriodRecords, getWorkoutHistory } from '@/db/workouts';
 import { useExerciseNames } from '@/hooks/use-exercise-names';
 import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
-import { monthOf, weekOf, type DateKey } from '@/lib/dates';
+import { formatMonth, formatWeekdayInitial, monthOf, weekOf, type DateKey } from '@/lib/dates';
 import { formatNumber } from '@/lib/format';
-import { compareCounts, compareTimes, dayNumber, howOften, monthWeeks, periodRange, restBuckets, timesOf, totalsOf, volumeBuckets, workoutsBetween, workoutsPerMonth, type Period, type PeriodBucket, type ProgressWorkout } from '@/lib/progress';
+import { compareCounts, compareTimes, dayNumber, heatLevel, howOften, monthWeeks, periodRange, restBuckets, setsByDay, timesOf, totalsOf, volumeBuckets, workoutsBetween, yearWeeks, type Period, type PeriodBucket, type ProgressWorkout } from '@/lib/progress';
 import { formatDuration, formatLifted, formatWorkoutLengthShort } from '@/lib/training';
 import { haptics } from '@/services/haptics';
 
@@ -47,6 +48,11 @@ export default function ProgressScreen() {
   const before = workoutsBetween(workouts, range.previousFrom, range.previousTo);
   const times = timesOf(inside);
   const timesBefore = timesOf(before);
+  const router = useRouter();
+  const openDay = (day: DateKey) => {
+    haptics.selection();
+    router.push({ pathname: '/day-workouts', params: { date: day } });
+  };
   const load = [`${formatLifted(totals.kg)} sollevati`, totals.count > 0 ? `${formatWorkoutLengthShort(totals.seconds)} in palestra` : null, `${totals.sets} serie`].filter(Boolean).join(' · ');
 
   return (
@@ -55,25 +61,26 @@ export default function ProgressScreen() {
       {/* The whole page follows the period: it comes in fresh rather than changing piece by piece. */}
       <Animated.View key={period} entering={FADE} style={styles.page}>
         <View style={styles.hero}>
-          <AppText variant="subhead" tone="textSecondary">
-            {range.label}
+          <AppText variant="title" weight="800">
+            {period === 'month' ? formatMonth(monthOf(today)) : range.label}
           </AppText>
           <AppText numeric style={styles.bigNumber}>
             {String(totals.count)}
-            <AppText variant="title2">{totals.count === 1 ? ' allenamento' : ' allenamenti'}</AppText>
+            <AppText variant="title2" weight="700">{totals.count === 1 ? ' allenamento' : ' allenamenti'}</AppText>
           </AppText>
           {compare ? (
-            <View style={styles.compare}>
-              {compare.trend !== 'same' ? <Icon name={compare.trend === 'up' ? 'arrow.up.right' : 'arrow.down.right'} size={14} weight="semibold" tone={compare.trend === 'up' ? 'accent' : 'textSecondary'} /> : null}
-              <AppText variant="subhead" weight="600" tone={compare.trend === 'up' ? 'accent' : 'textSecondary'}>
+            <View style={[styles.compare, { backgroundColor: compare.trend === 'up' ? theme.accentSoft : theme.card }]}>
+              {compare.trend !== 'same' ? <Icon name={compare.trend === 'up' ? 'arrow.up' : 'arrow.down'} size={12} weight="bold" tone={compare.trend === 'up' ? 'accent' : 'textSecondary'} /> : null}
+              <AppText variant="subhead" weight="700" tone={compare.trend === 'up' ? 'accent' : 'textSecondary'}>
                 {compare.text}
               </AppText>
             </View>
           ) : null}
         </View>
 
-        <Chapter title="Costanza" line={howOften(period, totals.count, range.from, range.to, today)}>
-          {period === 'year' ? <MonthTiles workouts={inside} from={range.from} /> : <DayGrid period={period} workouts={inside} today={today} />}
+        <Chapter title="Costanza" line={totals.count > 0 ? `${howOften(period, totals.count, range.from, range.to, today)} · tocca un giorno` : howOften(period, totals.count, range.from, range.to, today)}>
+          {period === 'year' ? <YearGrid workouts={inside} year={Number(range.from.slice(0, 4))} today={today} onOpen={openDay} /> : <DayGrid period={period} workouts={inside} today={today} onOpen={openDay} />}
+          <Legend />
         </Chapter>
 
         <Chapter title="Carico" line={load}>
@@ -117,12 +124,15 @@ export default function ProgressScreen() {
   );
 }
 
-/** A part of the page: its title, a line saying what its numbers mean, and the numbers. */
+/** A part of the page, in a card of its own: its title, a line saying what its numbers mean, and the numbers. */
 function Chapter({ title, line, children }: { title: string; line: string; children: ReactNode }) {
+  const theme = useTheme();
   return (
-    <View style={styles.chapter}>
+    <View style={[styles.chapter, { backgroundColor: theme.card }]}>
       <View>
-        <AppText variant="title3">{title}</AppText>
+        <AppText variant="title3" weight="700">
+          {title}
+        </AppText>
         <AppText variant="subhead" tone="textSecondary" numeric>
           {line}
         </AppText>
@@ -154,58 +164,135 @@ function TimeRow({ label, value, change, divided = false }: { label: string; val
   );
 }
 
-/** The days of the week or the month, those with a workout filled in green. */
-function DayGrid({ period, workouts, today }: { period: 'week' | 'month'; workouts: readonly ProgressWorkout[]; today: DateKey }) {
+/** The green of a square: the track with no workout, then four steps of the accent, as on GitHub. */
+function useHeat(): (level: number) => string {
   const theme = useTheme();
-  const done = new Set(workouts.map((w) => w.date));
+  const alpha = ['', '4D', '80', 'BF', ''];
+  return (level) => (level === 0 ? theme.fill : level === 4 ? theme.accent : `${theme.accent}${alpha[level]}`);
+}
+
+/**
+ * The days of the week or the month as squares, greener the more sets that day, today ringed.
+ * A day with a workout opens it.
+ */
+function DayGrid({ period, workouts, today, onOpen }: { period: 'week' | 'month'; workouts: readonly ProgressWorkout[]; today: DateKey; onOpen: (day: DateKey) => void }) {
+  const theme = useTheme();
+  const heat = useHeat();
+  const sets = setsByDay(workouts);
   const weeks = period === 'week' ? [weekOf(today)] : monthWeeks(monthOf(today));
   return (
     <View style={styles.weeks}>
+      <View style={styles.week}>
+        {weekOf(today).map((day) => (
+          <AppText key={day} variant="caption" weight="600" tone="textSecondary" align="center" style={styles.dayCell}>
+            {formatWeekdayInitial(day)}
+          </AppText>
+        ))}
+      </View>
       {weeks.map((week, row) => (
         <View key={row} style={styles.week}>
-          {week.map((day, column) =>
-            day === null ? (
-              <View key={column} style={styles.dayCell} />
-            ) : (
-              <View
+          {week.map((day, column) => {
+            if (day === null) return <View key={column} style={styles.dayCell} />;
+            const level = heatLevel(sets.get(day) ?? 0);
+            const strong = level >= 3;
+            return (
+              <Pressable
                 key={day}
-                accessible
-                accessibilityLabel={`${dayNumber(day)}: ${done.has(day) ? 'allenamento' : 'nessun allenamento'}`}
-                style={[styles.dayCell, styles.day, { backgroundColor: done.has(day) ? theme.accent : theme.card }, day === today && !done.has(day) && { borderColor: theme.accent, borderWidth: 1.5 }]}>
-                <AppText variant="caption" weight="600" numeric style={{ color: done.has(day) ? theme.onAccent : day > today ? theme.textTertiary : theme.textSecondary }}>
+                disabled={level === 0}
+                onPress={() => onOpen(day)}
+                accessibilityRole={level > 0 ? 'button' : undefined}
+                accessibilityLabel={`${dayNumber(day)}: ${level > 0 ? `${sets.get(day)} serie` : 'nessun allenamento'}`}
+                style={({ pressed }) => [
+                  styles.dayCell,
+                  styles.day,
+                  { backgroundColor: heat(level) },
+                  day === today && { borderColor: theme.accent, borderWidth: 2 },
+                  pressed && styles.pressed,
+                ]}>
+                <AppText variant="caption" weight="600" numeric style={{ color: strong ? theme.onAccent : level > 0 ? theme.text : day > today ? theme.textTertiary : theme.textSecondary }}>
                   {dayNumber(day)}
                 </AppText>
-              </View>
-            ),
-          )}
+              </Pressable>
+            );
+          })}
         </View>
       ))}
     </View>
   );
 }
 
-/** The twelve months, in one green that deepens with the workouts done in each. */
-function MonthTiles({ workouts, from }: { workouts: readonly ProgressWorkout[]; from: DateKey }) {
+const SQUARE = 12;
+const SQUARE_GAP = 3;
+
+/**
+ * The whole year as on GitHub: a column a week, Monday on top, a square a day, greener the more
+ * sets. It scrolls sideways and starts at today's end; a day with a workout opens it.
+ */
+function YearGrid({ workouts, year, today, onOpen }: { workouts: readonly ProgressWorkout[]; year: number; today: DateKey; onOpen: (day: DateKey) => void }) {
   const theme = useTheme();
-  const months = workoutsPerMonth(workouts, from);
-  const most = Math.max(1, ...months.map((m) => m.count));
+  const heat = useHeat();
+  const sets = setsByDay(workouts);
+  const columns = yearWeeks(year);
   return (
-    <View style={styles.months}>
-      {months.map((m) => {
-        const strength = m.count / most;
-        const strong = strength > 0.6;
-        return (
-          <View key={m.key} accessible accessibilityLabel={`${m.title}: ${m.count}`} style={[styles.month, { backgroundColor: theme.card }]}>
-            {m.count > 0 ? <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.accent, opacity: 0.25 + strength * 0.75 }]} /> : null}
-            <AppText variant="caption" weight="600" style={{ color: strong ? theme.onAccent : theme.textSecondary }}>
-              {m.title.slice(0, 3)}
-            </AppText>
-            <AppText variant="headline" numeric style={{ color: strong ? theme.onAccent : theme.text }}>
-              {String(m.count)}
-            </AppText>
+    <View style={styles.year}>
+      <View style={styles.yearDays}>
+        {weekOf(today).map((day, i) => (
+          <AppText key={day} variant="caption" tone="textSecondary" style={styles.yearDay}>
+            {i % 2 === 0 ? formatWeekdayInitial(day) : ''}
+          </AppText>
+        ))}
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} ref={(view) => view?.scrollToEnd({ animated: false })}>
+        <View>
+          <View style={styles.yearMonths}>
+            {columns.map((column, i) =>
+              column.month ? (
+                <AppText key={i} variant="caption" tone="textSecondary" style={[styles.yearMonth, { left: i * (SQUARE + SQUARE_GAP) }]}>
+                  {column.month}
+                </AppText>
+              ) : null,
+            )}
           </View>
-        );
-      })}
+          <View style={styles.yearColumns}>
+            {columns.map((column, i) => (
+              <View key={i} style={styles.yearColumn}>
+                {column.days.map((day, j) => {
+                  if (day === null || day > today) return <View key={j} style={styles.square} />;
+                  const level = heatLevel(sets.get(day) ?? 0);
+                  return (
+                    <Pressable
+                      key={day}
+                      disabled={level === 0}
+                      onPress={() => onOpen(day)}
+                      hitSlop={2}
+                      accessibilityLabel={`${day}: ${level > 0 ? `${sets.get(day)} serie` : 'nessun allenamento'}`}
+                      style={[styles.square, { backgroundColor: heat(level) }, day === today && { borderColor: theme.text, borderWidth: 1 }]}
+                    />
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+/** What the greens say: from fewer sets to more. */
+function Legend() {
+  const heat = useHeat();
+  return (
+    <View style={styles.legend}>
+      <AppText variant="caption" tone="textSecondary">
+        meno
+      </AppText>
+      {[0, 1, 2, 3, 4].map((level) => (
+        <View key={level} style={[styles.legendSquare, { backgroundColor: heat(level) }]} />
+      ))}
+      <AppText variant="caption" tone="textSecondary">
+        più serie
+      </AppText>
     </View>
   );
 }
@@ -261,18 +348,27 @@ function BarChart({ buckets, format }: { buckets: readonly PeriodBucket[]; forma
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  page: { gap: Spacing.xxl, marginTop: Spacing.lg },
-  chapter: { gap: Spacing.md },
+  page: { gap: Spacing.lg, marginTop: Spacing.lg },
+  chapter: { gap: Spacing.md, padding: Spacing.lg, borderRadius: Radius.lg, borderCurve: 'continuous' },
+  pressed: { opacity: 0.6 },
   chart: { gap: Spacing.sm },
-  hero: { paddingHorizontal: Spacing.xs, paddingTop: Spacing.sm, gap: 2 },
-  bigNumber: { fontSize: 60, lineHeight: 66, fontWeight: '800', letterSpacing: -1 },
-  compare: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  hero: { paddingHorizontal: Spacing.xs, paddingTop: Spacing.sm, paddingBottom: Spacing.sm, gap: 2, alignItems: 'flex-start' },
+  bigNumber: { fontSize: 64, lineHeight: 70, fontWeight: '800', letterSpacing: -1 },
+  compare: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.pill },
   weeks: { gap: Spacing.xs + 1 },
   week: { flexDirection: 'row', gap: Spacing.xs + 1 },
   dayCell: { flex: 1, aspectRatio: 1 },
   day: { borderRadius: 8, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
-  months: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs + 1 },
-  month: { flexBasis: '23%', flexGrow: 1, minHeight: 60, padding: Spacing.sm, borderRadius: Radius.sm, borderCurve: 'continuous', overflow: 'hidden', gap: 1 },
+  year: { flexDirection: 'row', gap: Spacing.xs },
+  yearDays: { paddingTop: 16 },
+  yearDay: { height: SQUARE + SQUARE_GAP, lineHeight: SQUARE + SQUARE_GAP, width: 10 },
+  yearMonths: { height: 16 },
+  yearMonth: { position: 'absolute', top: 0 },
+  yearColumns: { flexDirection: 'row', gap: SQUARE_GAP },
+  yearColumn: { gap: SQUARE_GAP },
+  square: { width: SQUARE, height: SQUARE, borderRadius: 3, borderCurve: 'continuous' },
+  legend: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
+  legendSquare: { width: 11, height: 11, borderRadius: 3 },
   chartHead: { flexDirection: 'row', justifyContent: 'space-between' },
   bars: { flexDirection: 'row', gap: Spacing.xs },
   barSlot: { flex: 1, alignItems: 'center', gap: Spacing.xs },

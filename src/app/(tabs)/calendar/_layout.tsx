@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 
-import { TAB_STACK_OPTIONS } from '@/constants/navigation';
+import { LARGE_TITLE, TAB_STACK_OPTIONS } from '@/constants/navigation';
 
 export const unstable_settings = { anchor: 'index' };
 
@@ -22,7 +22,7 @@ export default function CalendarLayout() {
       <Stack.Screen name="weights" options={{ title: 'Pesate' }} />
       <Stack.Screen name="measurements" options={{ title: 'Misure' }} />
       <Stack.Screen name="session" options={{ title: 'Allenamento' }} />
-      <Stack.Screen name="history" options={{ title: 'Storico' }} />
+      <Stack.Screen name="history" options={{ ...LARGE_TITLE, title: 'Storico' }} />
     </Stack>
   );
 }

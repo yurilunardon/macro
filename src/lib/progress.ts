@@ -175,3 +175,40 @@ export function monthWeeks(month: string): (DateKey | null)[][] {
 export function dayNumber(day: DateKey): string {
   return String(fromDateKey(day).getDate());
 }
+
+/** The work sets of each day with a workout, for the squares of the regularity. */
+export function setsByDay(workouts: readonly ProgressWorkout[]): Map<DateKey, number> {
+  const days = new Map<DateKey, number>();
+  for (const w of workouts) days.set(w.date, (days.get(w.date) ?? 0) + Math.max(1, w.workSets));
+  return days;
+}
+
+/**
+ * How green a day's square is, as on GitHub: 0 with no workout, then 1 to 4 by its work sets, on a
+ * fixed scale so a colour means the same in every month: a short session pale, a long one bright.
+ */
+export const HEAT_STEPS = [8, 14, 20] as const;
+
+export function heatLevel(sets: number): 0 | 1 | 2 | 3 | 4 {
+  if (sets <= 0) return 0;
+  const step = HEAT_STEPS.findIndex((limit) => sets < limit);
+  return (step === -1 ? 4 : step + 1) as 1 | 2 | 3 | 4;
+}
+
+/**
+ * The weeks of a year as GitHub draws them: one column a week, Monday on top, the days outside the
+ * year empty. With each column, the month that starts in it, to name it above.
+ */
+const MONTH_SHORT = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
+
+export function yearWeeks(year: number): { days: (DateKey | null)[]; month: string | null }[] {
+  const from = `${year}-01-01`;
+  const to = `${year}-12-31`;
+  const columns: { days: (DateKey | null)[]; month: string | null }[] = [];
+  for (let monday = weekOf(from)[0]; monday <= to; monday = addDays(monday, 7)) {
+    const days = weekOf(monday).map((day) => (day >= from && day <= to ? day : null));
+    const first = days.find((day) => day !== null && day.endsWith('-01')) ?? (columns.length === 0 ? from : null);
+    columns.push({ days, month: first ? MONTH_SHORT[Number(first.slice(5, 7)) - 1] : null });
+  }
+  return columns;
+}

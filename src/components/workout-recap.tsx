@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, useAnimatedReaction, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
@@ -12,15 +12,13 @@ import { useTheme } from '@/hooks/use-theme';
 import { formatLongDate } from '@/lib/dates';
 import { isWarmUp } from '@/lib/exercises';
 import { clockOf } from '@/lib/plan';
-import { compareWorkouts, exerciseChange, formatSeconds, formatWorkoutLength, formatWorkoutLengthShort, isWorkSet, setTimes, tonnage, type ExerciseChange, type WorkoutNumbers } from '@/lib/training';
-import { haptics } from '@/services/haptics';
+import { countLabel } from '@/lib/format';
+import { compareWorkouts, estimateOneRepMax, exerciseChange, formatSeconds, formatWorkoutLength, formatWorkoutLengthShort, isWorkSet, setTimes, tonnage, type ExerciseChange, type WorkoutNumbers } from '@/lib/training';
 
 import { AppText } from './app-text';
 import { EditableTitle } from './editable-title';
-import { Fold } from './fold';
-import { FoldChevron } from './fold-chevron';
 import { Icon } from './icon';
-import { SetSummaryLine, SetTable } from './set-lines';
+import { SetTable } from './set-lines';
 
 type Records = Awaited<ReturnType<typeof getRecords>>;
 
@@ -32,9 +30,6 @@ const rowIn = (index: number) => FadeInDown.delay(RECAP_AFTER_MS + index * STAGG
 /** How long the numbers take to grow, each starting a little after the one above. */
 const COUNT_MS = 1100;
 const COUNT_STAGGER = 120;
-
-/** Where the dot sits on each step of the line. */
-const DOT_Y = 28;
 
 type WorkoutRecapProps = {
   workout: Workout;
@@ -48,9 +43,8 @@ type WorkoutRecapProps = {
 };
 
 /**
- * What a workout was: its numbers, then a line from when it started to when it ended, as the line
- * in the training tab, with each exercise, all its sets and whether it grew, and last the note, in
- * the user's own words. At its end the numbers grow into place, on their own; reopened later they
+ * What a workout was: its numbers, then each exercise in a card with all its sets and whether it
+ * grew, and last the note, in the user's own words. At its end the numbers grow into place, on their own; reopened later they
  * have last time's beside them.
  */
 export function WorkoutRecap({ workout, records, previous = null, arriving = false, onRename }: WorkoutRecapProps) {
@@ -85,8 +79,8 @@ export function WorkoutRecap({ workout, records, previous = null, arriving = fal
             {workout.name}
           </AppText>
         )}
-        <AppText variant="subhead" tone="textSecondary">
-          {formatLongDate(workout.date)}
+        <AppText variant="subhead" tone="textSecondary" numeric>
+          {workout.endedAt ? `${formatLongDate(workout.date)} · dalle ${clockOf(workout.startedAt)} alle ${clockOf(workout.endedAt)}` : formatLongDate(workout.date)}
         </AppText>
       </Animated.View>
 
@@ -114,36 +108,27 @@ export function WorkoutRecap({ workout, records, previous = null, arriving = fal
         ))}
       </Animated.View>
 
-      <View>
-        <Step first time index={2} arriving={arriving}>
-          <AppText variant="footnote" weight="600" tone="textSecondary" numeric>
-            {`Iniziato alle ${clockOf(workout.startedAt)}`}
-          </AppText>
-        </Step>
+      <View style={styles.exercises}>
         {workout.exercises.map((exercise, index) => {
           if (isWarmUp(exercise.exercise)) {
             const seconds = exercise.sets[0]?.seconds ?? null;
             return (
-              <Step key={exercise.id} done index={index + 3} arriving={arriving}>
-                <View style={[styles.exercise, styles.warmUp, { backgroundColor: theme.card }]}>
-                  <View style={[styles.flame, { backgroundColor: theme.warningSoft }]}>
-                    <Icon name="flame.fill" size={15} tone="warning" />
-                  </View>
-                  <AppText numberOfLines={1} style={styles.flex}>
-                    Riscaldamento
+              <Animated.View key={exercise.id} entering={arriving ? rowIn(index + 2) : undefined} style={[styles.exercise, styles.warmUp, { backgroundColor: theme.card }]}>
+                <Icon name="flame.fill" size={15} tone="warning" />
+                <AppText numberOfLines={1} style={styles.flex}>
+                  Riscaldamento
+                </AppText>
+                {seconds !== null ? (
+                  <AppText variant="subhead" weight="600" numeric>
+                    {formatWorkoutLengthShort(seconds)}
                   </AppText>
-                  {seconds !== null ? (
-                    <AppText variant="subhead" weight="600" numeric>
-                      {formatWorkoutLengthShort(seconds)}
-                    </AppText>
-                  ) : null}
-                </View>
-              </Step>
+                ) : null}
+              </Animated.View>
             );
           }
           const work = exercise.sets.filter(isWorkSet);
           return (
-            <Step key={exercise.id} done={work.length > 0} index={index + 3} arriving={arriving}>
+            <Animated.View key={exercise.id} entering={arriving ? rowIn(index + 2) : undefined}>
               <ExerciseCard
                 name={names(exercise.exercise).title}
                 exercise={exercise}
@@ -151,21 +136,14 @@ export function WorkoutRecap({ workout, records, previous = null, arriving = fal
                 record={recordOf(exercise)}
                 withWas={!arriving}
               />
-            </Step>
+            </Animated.View>
           );
         })}
-        {workout.endedAt ? (
-          <Step last time index={workout.exercises.length + 3} arriving={arriving}>
-            <AppText variant="footnote" weight="600" tone="textSecondary" numeric>
-              {`Finito alle ${clockOf(workout.endedAt)}`}
-            </AppText>
-          </Step>
-        ) : null}
       </View>
 
       {/* The last word, the user's: with the rest, after the tick. */}
       {workout.notes ? (
-        <Animated.View entering={arriving ? rowIn(workout.exercises.length + 4) : undefined} style={styles.note}>
+        <Animated.View entering={arriving ? rowIn(workout.exercises.length + 2) : undefined} style={styles.note}>
           <AppText accessible={false} style={[styles.noteMark, { color: theme.textTertiary }]}>
             “
           </AppText>
@@ -183,8 +161,8 @@ function sinceLastTime(duration: string): string {
 }
 
 /**
- * An exercise of the workout, folded: its name, how it went against last time and its sets in one
- * line. A tap opens every set, one per row.
+ * An exercise of the workout: its name and plan, how it went against last time in a label on the
+ * right, and every set in a table, as in the workout.
  */
 function ExerciseCard({
   name,
@@ -200,7 +178,6 @@ function ExerciseCard({
   withWas: boolean;
 }) {
   const theme = useTheme();
-  const [open, setOpen] = useState(false);
   const done = exercise.sets.filter((set) => set.done);
   const work = done.filter(isWorkSet);
   const kind = exercise.exercise.kind;
@@ -216,35 +193,37 @@ function ExerciseCard({
       </View>
     );
   }
+  const range = exercise.repMin !== null && exercise.repMax !== null ? { min: exercise.repMin, max: exercise.repMax } : null;
+  // The set of the record: the best estimated 1RM among those done.
+  let best: number | null = null;
+  if (record) {
+    let top = 0;
+    done.forEach((set, index) => {
+      const e1rm = isWorkSet(set) ? estimateOneRepMax(set.weight, set.reps) : null;
+      if (e1rm !== null && e1rm > top) {
+        top = e1rm;
+        best = index;
+      }
+    });
+  }
+  const plan = [countLabel(work.length, 'serie', 'serie'), range ? `${range.min}–${range.max} ${kind === 'time' ? 's' : 'rip'}` : null, withWas && change?.was ? `era ${change.was}` : null]
+    .filter(Boolean)
+    .join(' · ');
   return (
-    <Pressable
-      onPress={() => {
-        haptics.selection();
-        setOpen(!open);
-      }}
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
-      accessibilityHint={open ? 'Chiude le serie' : 'Mostra ogni serie'}
-      style={({ pressed }) => [styles.exercise, { backgroundColor: pressed ? theme.cardPressed : theme.card }]}>
+    <View style={[styles.exercise, { backgroundColor: theme.card }]}>
       <View style={styles.exerciseHead}>
-        <AppText variant="headline" numberOfLines={2} style={styles.flex}>
-          {name}
-        </AppText>
-        <FoldChevron open={open} />
-      </View>
-      {change ? <Change change={change} record={record} withWas={withWas} /> : null}
-      <SetSummaryLine sets={work} kind={kind} />
-      <Fold open={open}>
-        {/* Warm-up sets too, said as such: they count in no total, but they were done. */}
-        <View style={styles.sets}>
-          <SetTable
-            sets={done}
-            kind={kind}
-            range={exercise.repMin !== null && exercise.repMax !== null ? { min: exercise.repMin, max: exercise.repMax } : null}
-          />
+        <View style={styles.flex}>
+          <AppText variant="headline" numberOfLines={2}>
+            {name}
+          </AppText>
+          <AppText variant="footnote" tone="textSecondary" numeric numberOfLines={1}>
+            {plan}
+          </AppText>
         </View>
-      </Fold>
-    </Pressable>
+        {change ? <Change change={change} record={record} /> : null}
+      </View>
+      <SetTable sets={done} kind={kind} range={range} record={best} />
+    </View>
   );
 }
 
@@ -269,71 +248,28 @@ function CountUp({ to, format, delay }: { to: number; format: (value: number) =>
   );
 }
 
-/** In words, whether the exercise grew, stayed the same or set a record, and by how much. */
-function Change({ change, record, withWas }: { change: ExerciseChange; record: boolean; withWas: boolean }) {
+/** Whether the exercise grew, stayed the same or set a record, and by how much, in a label. */
+function Change({ change, record }: { change: ExerciseChange; record: boolean }) {
   const theme = useTheme();
-  const look: { icon: SFSymbol; word: string; color: string } =
+  const look: { icon: SFSymbol; word: string | null; color: string } =
     change.trend === 'new'
       ? { icon: 'sparkles', word: 'Prima volta', color: theme.textSecondary }
       : record
-        ? { icon: 'trophy.fill', word: 'Record', color: theme.ringCloser }
+        ? { icon: 'trophy.fill', word: change.trend === 'up' ? null : 'Record', color: theme.ringCloser }
         : change.trend === 'up'
-          ? { icon: 'arrow.up.right', word: 'Meglio dell’altra volta', color: theme.accent }
+          ? { icon: 'arrow.up', word: null, color: theme.accent }
           : change.trend === 'down'
-            ? { icon: 'arrow.down.right', word: 'Peggio dell’altra volta', color: theme.warning }
+            ? { icon: 'arrow.down', word: null, color: theme.warning }
             : { icon: 'equal', word: 'Come l’altra volta', color: theme.textSecondary };
-  const amount = change.trend === 'up' || change.trend === 'down' ? change.label : null;
+  const text = change.trend === 'up' || change.trend === 'down' ? change.label : look.word;
+  const label = record ? `Record${change.trend === 'up' ? `, ${change.label}` : ''}` : change.trend === 'up' ? `Meglio dell’altra volta, ${change.label}` : change.trend === 'down' ? `Peggio dell’altra volta, ${change.label}` : (look.word ?? '');
   return (
-    <View style={styles.change}>
-      <Icon name={look.icon} size={13} weight="semibold" color={look.color} />
-      <AppText variant="footnote" weight="600" numeric style={{ color: look.color }}>
-        {amount ? `${look.word} · ${amount}` : look.word}
+    <View accessible accessibilityLabel={label} style={[styles.change, { backgroundColor: `${look.color}22` }]}>
+      <Icon name={look.icon} size={11} weight="bold" color={look.color} />
+      <AppText variant="footnote" weight="700" numeric style={{ color: look.color }}>
+        {text}
       </AppText>
-      {withWas && change.was ? (
-        <AppText variant="footnote" tone="textSecondary" numeric>
-          {`era ${change.was}`}
-        </AppText>
-      ) : null}
     </View>
-  );
-}
-
-/** A step of the line: a tick for an exercise done, a dot for the times at its two ends. */
-function Step({
-  first = false,
-  last = false,
-  time = false,
-  done = false,
-  index,
-  arriving,
-  children,
-}: {
-  first?: boolean;
-  last?: boolean;
-  time?: boolean;
-  done?: boolean;
-  index: number;
-  arriving: boolean;
-  children: ReactNode;
-}) {
-  const theme = useTheme();
-  const dotY = time ? 9 : DOT_Y;
-  return (
-    <Animated.View entering={arriving ? rowIn(index) : undefined} style={styles.step}>
-      <View style={styles.rail}>
-        <View style={[styles.line, { backgroundColor: theme.separator }, first ? { top: dotY } : { top: 0 }, last ? { height: dotY } : { bottom: 0 }]} />
-        <View style={[styles.dotSlot, { top: dotY - 10 }]}>
-          {done ? (
-            <View style={[styles.tick, { backgroundColor: theme.accent }]}>
-              <Icon name="checkmark" size={11} weight="bold" color={theme.onAccent} />
-            </View>
-          ) : (
-            <View style={[styles.dot, { backgroundColor: theme.separator }]} />
-          )}
-        </View>
-      </View>
-      <View style={styles.body}>{children}</View>
-    </Animated.View>
   );
 }
 
@@ -343,20 +279,12 @@ const styles = StyleSheet.create({
   head: { gap: 2 },
   // As the display text it replaces, without the page title's own spacing.
   title: { fontSize: 40, lineHeight: 46, letterSpacing: -0.5, marginBottom: 0, paddingHorizontal: 0 },
-  exerciseHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  sets: { paddingTop: Spacing.sm },
+  exercises: { gap: Spacing.sm },
+  exerciseHead: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm, paddingBottom: Spacing.sm },
   number: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 52, paddingVertical: Spacing.sm },
-  step: { flexDirection: 'row', gap: Spacing.sm },
-  rail: { width: 20, alignItems: 'center' },
-  line: { position: 'absolute', width: 2, left: 9 },
-  dotSlot: { position: 'absolute', width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  tick: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  body: { flex: 1, minWidth: 0, paddingBottom: Spacing.sm },
-  warmUp: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  flame: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  exercise: { gap: 6, minHeight: 56, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm + 2, borderRadius: Radius.md, borderCurve: 'continuous' },
-  change: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.xs, marginBottom: 2 },
+  warmUp: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 48 },
+  exercise: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.md, paddingBottom: Spacing.xs, borderRadius: Radius.lg, borderCurve: 'continuous' },
+  change: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, borderCurve: 'continuous' },
   // Set apart from the app's own words: the book's voice, with the opening quote hanging on its left.
   note: { paddingLeft: 28 },
   noteMark: { position: 'absolute', left: 0, top: -6, fontFamily: 'ui-serif', fontSize: 48, lineHeight: 56 },

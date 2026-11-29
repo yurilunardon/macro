@@ -126,6 +126,10 @@ export default function RootLayout() {
                 }}
               />
               <Stack.Screen
+                name="day-workouts"
+                options={{ presentation: 'formSheet', sheetAllowedDetents: [0.42, 1], sheetGrabberVisible: true, headerShown: false }}
+              />
+              <Stack.Screen
                 name="note-sheet"
                 options={{
                   presentation: 'formSheet',

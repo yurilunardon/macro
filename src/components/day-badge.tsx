@@ -1,17 +1,22 @@
 import { StyleSheet, View } from 'react-native';
 
-import { useTheme } from '@/hooks/use-theme';
-import { DAY_ICON_CHOICES, type DayIcon } from '@/lib/training';
+import { useActivityColors } from '@/hooks/use-activity-colors';
+import { DAY_ICON_CHOICES, dayColor, type DayIcon } from '@/lib/training';
 
 import { Icon } from './icon';
 import { MenuButton } from './menu-button';
 
-/** The symbol of a training day (push, pull, legs…) on a tinted square, as app icons in lists. */
+/** The colour of a training day, from its symbol: the same wherever the day shows. */
+export function useDayColor(icon: DayIcon): string {
+  return useActivityColors()[dayColor(icon)];
+}
+
+/** The symbol of a training day (push, pull, legs…) on a square of its colour, as app icons in lists. */
 export function DayBadge({ icon, size = 32 }: { icon: DayIcon; size?: number }) {
-  const theme = useTheme();
+  const color = useDayColor(icon);
   return (
-    <View style={[styles.badge, { width: size, height: size, borderRadius: size * 0.28, backgroundColor: theme.accentSoft }]}>
-      <Icon name={icon} size={size * 0.6} tone="accent" />
+    <View style={[styles.badge, { width: size, height: size, borderRadius: size * 0.28, backgroundColor: `${color}2E` }]}>
+      <Icon name={icon} size={size * 0.6} color={color} />
     </View>
   );
 }

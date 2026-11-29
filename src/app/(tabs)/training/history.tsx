@@ -3,9 +3,9 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { ActivityIndicator, Pressable, StyleSheet, View, type PressableProps } from 'react-native';
 
 import { AppText } from '@/components/app-text';
-import { SectionTitle } from '@/components/card';
 import { openCoach } from '@/components/coach-cards';
 import { Icon } from '@/components/icon';
+import { DayBadge, useDayColor } from '@/components/day-badge';
 import { confirmDestructive } from '@/components/prompt';
 import { ScreenScroll } from '@/components/screen';
 import { SwipeToDelete } from '@/components/swipe-to-delete';
@@ -49,7 +49,14 @@ export default function HistoryScreen() {
       ) : null}
       {months.map((month) => (
         <View key={month.title}>
-          <SectionTitle>{`${month.title} · ${countLabel(month.items.filter((i) => i.kind === 'workout').length, 'allenamento', 'allenamenti')}`}</SectionTitle>
+          <View style={styles.month}>
+            <AppText variant="title3" weight="700" style={styles.flex}>
+              {month.title}
+            </AppText>
+            <AppText variant="footnote" tone="textSecondary" numeric>
+              {countLabel(month.items.filter((i) => i.kind === 'workout').length, 'allenamento', 'allenamenti')}
+            </AppText>
+          </View>
           <View style={styles.line}>
             {month.items.map((item) =>
               item.kind === 'rest' ? (
@@ -101,28 +108,56 @@ function byMonth(items: HistoryItem<WorkoutSummary>[]): { title: string; items: 
   return months;
 }
 
-/** A workout: the day of the month on the left, then what it was, the day of the week and how long. */
+/**
+ * A workout: the day on the left as in the Calendar, "VEN" over "27" in the colour of the day, then
+ * a card with the day's symbol, its name, how long it took, the sets and the records.
+ */
 function WorkoutRow({ workout, ...press }: { workout: WorkoutSummary } & Omit<PressableProps, 'style' | 'children'>) {
   const theme = useTheme();
+  const color = useDayColor(workout.icon);
   const seconds = (Date.parse(workout.endedAt) - Date.parse(workout.startedAt)) / 1000;
-  const name = formatWeekdayName(workout.date);
-  const weekday = name.charAt(0).toUpperCase() + name.slice(1);
+  const weekday = formatWeekdayName(workout.date).slice(0, 3).toUpperCase();
+  const details = [
+    Number.isFinite(seconds) && seconds > 0 ? formatWorkoutLength(seconds) : null,
+    workout.workSets > 0 ? countLabel(workout.workSets, 'serie', 'serie') : null,
+  ].filter(Boolean).join(' · ');
   // The look pressed goes inside: Link's Slot drops a style given as a function.
   return (
-    <Pressable {...press} accessibilityRole="button" accessibilityLabel={`${workout.name}, ${formatLongDate(workout.date)}`}>
+    <Pressable {...press} accessibilityRole="button" accessibilityLabel={`${workout.name}, ${formatLongDate(workout.date)}${workout.records > 0 ? `, ${countLabel(workout.records, 'record', 'record')}` : ''}`}>
       {({ pressed }) => (
         <View style={[styles.row, { backgroundColor: theme.background }, pressed && { opacity: 0.7 }]}>
           <View style={styles.date} accessible={false}>
-            <AppText variant="title2" weight="700" numeric>
+            <AppText variant="caption" weight="700" style={{ color }}>
+              {weekday}
+            </AppText>
+            <AppText variant="title2" weight="700" numeric style={styles.dayNumber}>
               {String(fromDateKey(workout.date).getDate())}
             </AppText>
           </View>
           <View style={[styles.card, { backgroundColor: theme.card }]}>
+            <DayBadge icon={workout.icon} size={36} />
             <View style={styles.flex}>
-              <AppText numberOfLines={1}>{workout.name}</AppText>
-              <AppText variant="footnote" tone="textSecondary" numberOfLines={1}>
-                {Number.isFinite(seconds) && seconds > 0 ? `${weekday} · ${formatWorkoutLength(seconds)}` : weekday}
+              <AppText variant="headline" numberOfLines={1}>
+                {workout.name}
               </AppText>
+              <View style={styles.details}>
+                <AppText variant="footnote" tone="textSecondary" numeric numberOfLines={1} style={styles.shrink}>
+                  {details}
+                </AppText>
+                {workout.records > 0 ? (
+                  <View style={styles.records}>
+                    {details ? (
+                      <AppText variant="footnote" tone="textSecondary">
+                        ·
+                      </AppText>
+                    ) : null}
+                    <Icon name="trophy.fill" size={11} color={theme.ringCloser} />
+                    <AppText variant="footnote" weight="600" numeric style={{ color: theme.ringCloser }}>
+                      {String(workout.records)}
+                    </AppText>
+                  </View>
+                ) : null}
+              </View>
             </View>
             <Icon name="chevron.right" size={13} tone="textTertiary" weight="semibold" />
           </View>
@@ -150,9 +185,14 @@ function RestRow({ gap }: { gap: RestGap }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  shrink: { flexShrink: 1 },
+  month: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm, paddingHorizontal: Spacing.lg + Spacing.xs, paddingTop: Spacing.xl, paddingBottom: Spacing.sm },
   line: { paddingHorizontal: Spacing.lg, gap: Spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  date: { width: 36, alignItems: 'center' },
+  date: { width: 38, alignItems: 'center' },
+  dayNumber: { marginTop: -2 },
+  details: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  records: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   card: {
     flex: 1,
     flexDirection: 'row',
@@ -160,7 +200,7 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
     borderRadius: Radius.lg,
     borderCurve: 'continuous',
-    paddingHorizontal: Spacing.lg,
+    paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.md,
   },
   rest: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 28 },
