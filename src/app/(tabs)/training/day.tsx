@@ -184,7 +184,8 @@ export default function DayScreen() {
           renderRow={(planned) => <Animated.View entering={TEXT_TO_EDIT}>{rowText(planned)}</Animated.View>}
         />
       ) : (
-        <ListGroup>
+        // Separators over the rows, as in edit mode: the rows under them stay where they are.
+        <ListGroup overlayDividers>
           {exercises.map((planned) => (
             <SwipeToDelete key={planned.id} onDelete={() => removeExercise(planned)}>
               <Highlight on={planned.id === highlight}>

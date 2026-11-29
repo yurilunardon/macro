@@ -235,7 +235,7 @@ export function geminiErrorText(status: number, body: string): string {
   if (status === 403) return 'La chiave non ha accesso a Gemini';
   if (status === 404) return 'Modello non trovato';
   if (status >= 500) return 'Gemini non risponde, riprova più tardi';
-  if (status === 0) return 'Nessuna connessione';
+  if (status === 0) return 'Non riesco a raggiungere Gemini: controlla la connessione e riprova';
   return `Errore ${status}`;
 }
 

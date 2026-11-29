@@ -5,7 +5,7 @@
  */
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
@@ -64,45 +64,36 @@ function CoachLine({ text, action, busy = false, onPress }: { text: string; acti
 }
 
 /**
- * Above today in the Calendar: the coach's sentence for the day, written the first time the
- * Calendar is opened that day; on Mondays, the week before in three points.
+ * Above today in the Calendar: the coach's sentence for the day, once asked; on Mondays, the week
+ * before in three points. Nothing is asked by itself: a tap asks.
  */
 export function CoachToday({ today }: { today: DateKey }) {
   const db = useSQLiteContext();
   const router = useRouter();
   const { key } = useCoachKey();
   const { data } = useLiveQuery('coach-home', getCoachHome, ['settings']);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [state, setState] = useState<'idle' | 'busy' | { failure: string }>('idle');
   const weekFrom = lastWeek(today).from;
   const week = data?.weeks.find((w) => w.from === weekFrom) ?? null;
   const daily = data?.daily?.date === today ? data.daily : null;
-  const loaded = data !== undefined;
-  const hasWeek = week !== null;
-  const hasDaily = daily !== null;
+  const monday = weekdayOf(today) === 1;
 
-  useEffect(() => {
-    if (!key || !loaded) return;
-    if (!hasDaily) ensureDaily(db, today).catch((e: unknown) => setFailure(coachFailure(e)));
-    if (!hasWeek) ensureWeek(db, today).catch(() => undefined);
-  }, [db, key, loaded, hasDaily, hasWeek, today]);
-
-  if (!key) return <CoachLine text="Collega Gemini: il coach ti scrive qui ogni mattina cosa conta oggi." action="Collega" onPress={() => router.push('/coach')} />;
+  if (!key) return <CoachLine text="Collega Gemini: il coach ti dice cosa conta oggi, quando glielo chiedi." action="Collega" onPress={() => router.push('/coach')} />;
   if (!data) return null;
-  if (week && weekdayOf(today) === 1) return <WeekCard week={week} onPress={() => router.push({ pathname: '/coach', params: { tab: 'week' } })} />;
+  if (week && monday) return <WeekCard week={week} onPress={() => router.push({ pathname: '/coach', params: { tab: 'week' } })} />;
   if (daily) return <CoachLine text={daily.text} onPress={() => openCoach(router, { about: 'Il consiglio di oggi', context: daily.text })} />;
-  if (failure) {
-    return (
-      <CoachLine
-        text={`Il coach non ha risposto: ${failure.charAt(0).toLowerCase()}${failure.slice(1)}.`}
-        action="Riprova"
-        onPress={() => {
-          setFailure(null);
-          ensureDaily(db, today, true).catch((e: unknown) => setFailure(coachFailure(e)));
-        }}
-      />
-    );
+  // On Mondays the question is about the week gone; the other days, about today.
+  const run = () => {
+    setState('busy');
+    (monday ? ensureWeek(db, today, true) : ensureDaily(db, today, true))
+      .then(() => setState('idle'))
+      .catch((e: unknown) => setState({ failure: coachFailure(e) }));
+  };
+  if (state === 'busy') return <CoachLine text={monday ? 'Il coach sta guardando la settimana…' : 'Il coach sta guardando la giornata…'} busy />;
+  if (state !== 'idle') {
+    return <CoachLine text={`Il coach non ha risposto: ${state.failure.charAt(0).toLowerCase()}${state.failure.slice(1)}.`} action="Riprova" onPress={run} />;
   }
-  return <CoachLine text="Il coach sta guardando la giornata…" busy />;
+  return <CoachLine text={monday ? 'Com’è andata la settimana scorsa?' : 'Cosa conta oggi?'} action="Chiedi al coach" onPress={run} />;
 }
 
 /** A week in three points, with the way to the whole analysis. */
@@ -143,37 +134,26 @@ export function weekSpan(week: Pick<CoachWeek, 'from' | 'to'>): string {
 }
 
 /**
- * Under the recap of a workout: two sentences of the coach on it. Written by itself for a workout
- * just ended; for an older one, only when asked.
+ * Under the recap of a workout: the coach's comment, only when asked, or a question of one's own.
+ * Nothing goes to the coach by itself.
  */
-export function CoachWorkoutComment({ workoutId, today, recent }: { workoutId: number; today: DateKey; recent: boolean }) {
+export function CoachWorkoutComment({ workoutId, today }: { workoutId: number; today: DateKey }) {
   const db = useSQLiteContext();
   const router = useRouter();
   const { key } = useCoachKey();
   const { data } = useLiveQuery(`coach-workout:${workoutId}`, (database) => getCoachWorkoutNote(database, workoutId), ['settings']);
-  // 'tried': written by itself or nothing to write; any other text is what went wrong.
+  // 'tried': written, or nothing to write; any other text is what went wrong.
   const [state, setState] = useState<string>('idle');
-  const loaded = data !== undefined;
-  const has = Boolean(data);
 
-  const write = (force: boolean) => {
+  const write = () => {
     setState('busy');
-    ensureWorkoutNote(db, today, workoutId, force)
+    ensureWorkoutNote(db, today, workoutId, true)
       .then(() => setState('tried'))
       .catch((e: unknown) => setState(coachFailure(e)));
   };
 
-  // A workout just ended gets its comment by itself; meanwhile it shows as on its way.
-  const auto = Boolean(key) && loaded && !has && recent;
-  useEffect(() => {
-    if (auto)
-      ensureWorkoutNote(db, today, workoutId)
-        .then(() => setState('tried'))
-        .catch((e: unknown) => setState(coachFailure(e)));
-  }, [auto, db, today, workoutId]);
-
-  if (!key || !loaded) return null;
-  const ask = (context: string) => openCoach(router, { about: 'Questo allenamento', workout: workoutId, context });
+  if (!key || data === undefined) return null;
+  const ask = (context?: string) => openCoach(router, { about: 'Questo allenamento', workout: workoutId, context });
   if (data) {
     return (
       <View style={styles.comment}>
@@ -181,12 +161,35 @@ export function CoachWorkoutComment({ workoutId, today, recent }: { workoutId: n
       </View>
     );
   }
-  if (state === 'busy' || (auto && state === 'idle')) return <View style={styles.comment}><CoachLine text="Il coach sta guardando l’allenamento…" busy /></View>;
-  if (state !== 'idle' && state !== 'tried') return <View style={styles.comment}><CoachLine text={state} action="Riprova" onPress={() => write(true)} /></View>;
+  if (state === 'busy') return <View style={styles.comment}><CoachLine text="Il coach sta guardando l’allenamento…" busy /></View>;
   return (
     <View style={styles.comment}>
-      <CoachLine text="Chiedi al coach un commento su questo allenamento" action="Chiedi" onPress={() => write(true)} />
+      {state !== 'idle' && state !== 'tried' ? (
+        <AppText variant="footnote" tone="danger" style={styles.error}>
+          {`Il coach non ha risposto: ${state.charAt(0).toLowerCase()}${state.slice(1)}.`}
+        </AppText>
+      ) : null}
+      <View style={styles.asks}>
+        <AskButton icon="sparkles" label="Analizza" onPress={write} />
+        <AskButton icon="bubble.left" label="Chiedi al coach" onPress={() => ask()} />
+      </View>
     </View>
+  );
+}
+
+/** One of the two ways to the coach under a workout: half the width each. */
+function AskButton({ icon, label, onPress }: { icon: 'sparkles' | 'bubble.left'; label: string; onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.ask, { backgroundColor: theme.card }, pressed && { backgroundColor: theme.cardPressed }]}>
+      <Icon name={icon} size={16} tone="accent" />
+      <AppText variant="subhead" weight="600" tone="accent">
+        {label}
+      </AppText>
+    </Pressable>
   );
 }
 
@@ -239,6 +242,9 @@ const styles = StyleSheet.create({
   point: { flexDirection: 'row', gap: 6 },
   comment: { marginTop: Spacing.lg },
   reply: { alignSelf: 'flex-start' },
+  asks: { flexDirection: 'row', gap: Spacing.sm },
+  ask: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, borderRadius: Radius.lg, borderCurve: 'continuous' },
+  error: { marginBottom: Spacing.sm, paddingHorizontal: Spacing.xs },
   ready: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 36, paddingHorizontal: 12, borderRadius: 18 },
   pressed: { opacity: 0.7 },
 });

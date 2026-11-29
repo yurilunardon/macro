@@ -52,10 +52,16 @@ export function ListGroup({
   children,
   layout,
   style,
+  overlayDividers = false,
 }: {
   children: ReactNode;
   layout?: ComponentProps<typeof Animated.View>['layout'];
   style?: StyleProp<ViewStyle>;
+  /**
+   * The separators lie over the bottom of the row above instead of taking room, as in a
+   * SortableList: the same rows are then exactly as tall in and out of edit mode.
+   */
+  overlayDividers?: boolean;
 }) {
   const theme = useTheme();
   const items = Children.toArray(children).filter(isValidElement);
@@ -63,7 +69,7 @@ export function ListGroup({
     <Animated.View layout={layout} style={[styles.group, { backgroundColor: theme.card }, style]}>
       {items.map((child, index) => (
         <Fragment key={child.key ?? index}>
-          {index > 0 && <View style={[styles.divider, { backgroundColor: theme.separator }]} />}
+          {index > 0 && <View style={[styles.divider, overlayDividers && styles.dividerOver, { backgroundColor: theme.separator }]} />}
           {child}
         </Fragment>
       ))}
@@ -180,6 +186,7 @@ const styles = StyleSheet.create({
   sectionTitleText: { letterSpacing: 0.3 },
   sectionFooter: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm },
   divider: { height: StyleSheet.hairlineWidth, marginLeft: Spacing.lg },
+  dividerOver: { marginTop: -StyleSheet.hairlineWidth },
   row: {
     minHeight: 48,
     flexDirection: 'row',

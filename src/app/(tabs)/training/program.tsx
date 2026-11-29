@@ -293,7 +293,8 @@ export default function ProgramScreen() {
           )}
         />
       ) : (
-        <ListGroup>
+        // Separators over the rows, as in edit mode: "Aggiungi giorno" stays where it is.
+        <ListGroup overlayDividers>
           {days.map((day) => (
             // A new day fades in and one deleted fades out, the rows around moving smoothly.
             <Animated.View key={day.id} entering={ROW_IN} exiting={ROW_OUT} layout={ROW_LAYOUT}>

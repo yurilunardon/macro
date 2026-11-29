@@ -54,7 +54,7 @@ export default function WorkoutSummaryScreen() {
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + Spacing.lg, paddingBottom: insets.bottom + 96 }]} showsVerticalScrollIndicator={false}>
         <WorkoutRecap workout={workout} records={records} arriving />
         <Animated.View entering={FadeIn.delay(RECAP_AFTER_MS).duration(280)}>
-          <CoachWorkoutComment workoutId={workout.id} today={today} recent />
+          <CoachWorkoutComment workoutId={workout.id} today={today} />
         </Animated.View>
       </ScrollView>
       <FinishTick />

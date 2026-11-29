@@ -482,9 +482,10 @@ export default function WorkoutScreen() {
         {/* Rows already there when the screen opens appear with it; new sets slide in. */}
         <LayoutAnimationConfig skipEntering>
           {/*
-            Hold an exercise's name, or tap "Modifica": they wobble where they are, as apps on the
-            Home Screen. Then one can be dragged: it follows the finger, the others make room and
-            the page scrolls at its edges. ✓, or a tap outside them, ends the editing.
+            Hold an exercise's name: it is picked up at once and follows the finger, and the others
+            start to wobble, as apps on the Home Screen; they make room as it moves and the page
+            scrolls at its edges. "Modifica" starts the same without one in hand. ✓, or a tap
+            outside them, ends the editing.
           */}
           <Sortable.Grid
             data={firstExercises}
@@ -494,6 +495,8 @@ export default function WorkoutScreen() {
             scrollableRef={scroll.ref}
             autoScrollActivationOffset={100}
             dragActivationDelay={300}
+            // Only the exercise's name picks it up: out of edit mode the sets keep their swipes.
+            customHandle
             activeItemScale={1.03}
             inactiveItemOpacity={1}
             activeItemShadowOpacity={0.25}
@@ -507,8 +510,9 @@ export default function WorkoutScreen() {
             itemExiting={EXERCISE_OUT}
             dimensionsAnimationType="worklet"
             hapticsEnabled
-            // Out of edit mode a hold never fights the swipes on the sets.
-            sortEnabled={editing}
+            // Held, the exercise is already picked up, as an app on the Home Screen: edit mode
+            // starts with it and the finger can move it at once.
+            onDragStart={startEditing}
             onDragEnd={({ data: ordered }) => onDragEnd(ordered)}
             renderItem={({ item: ex, index }) => (
               <Jiggle editing={editing} inset={0} removeLabel={`Elimina ${title(ex)}`} onRemove={() => void removeExercise(ex.id)}>
@@ -525,7 +529,6 @@ export default function WorkoutScreen() {
                   editing={editing}
                   collapsed={foldedIds.has(ex.id)}
                   concluded={concludedIds.has(ex.id)}
-                  onEdit={startEditing}
                   onFold={foldOne}
                   onConclude={conclude}
                   onCompleted={onCompleted}
@@ -630,6 +633,7 @@ const WarmUpBlock = memo(function WarmUpBlock({ item, startedAt, editing }: { it
   const elapsed = (now - new Date(startedAt).getTime()) / 1000;
   return (
     <ListGroup>
+      <Sortable.Handle>
       <View style={styles.warmUp} pointerEvents={editing ? 'none' : 'auto'}>
         <View style={styles.flex}>
           <AppText variant="headline" tone={done ? 'text' : 'accent'} numberOfLines={1}>
@@ -657,6 +661,7 @@ const WarmUpBlock = memo(function WarmUpBlock({ item, startedAt, editing }: { it
           </Pressable>
         </View>
       </View>
+      </Sortable.Handle>
     </ListGroup>
   );
 });
@@ -686,8 +691,6 @@ type ExerciseBlockProps = {
   collapsed: boolean;
   /** "Concludi" was pressed: with its sets all done, it is over. */
   concluded: boolean;
-  /** Held on its name: edit mode starts. */
-  onEdit: () => void;
   onFold: (id: number, collapsed: boolean) => void;
   onConclude: (id: number, concluded: boolean) => void;
   /** It was just concluded, and has had its wave. */
@@ -712,7 +715,7 @@ function seedConcluded(workout: Workout): boolean {
 /** The load suggested from last time, once taken, by exercise of the workout. */
 const taken = new Map<number, number>();
 
-const ExerciseBlock = memo(function ExerciseBlock({ item: given, currentSetId, title, subtitle, editing, settled, collapsed, concluded: isConcluded, onEdit, onFold, onConclude, onCompleted, onRemove }: ExerciseBlockProps) {
+const ExerciseBlock = memo(function ExerciseBlock({ item: given, currentSetId, title, subtitle, editing, settled, collapsed, concluded: isConcluded, onFold, onConclude, onCompleted, onRemove }: ExerciseBlockProps) {
   const db = useSQLiteContext();
   const names = { title, subtitle };
   // A set deleted is gone at once, with "Annulla" for a few seconds, as every row in the app.
@@ -796,17 +799,13 @@ const ExerciseBlock = memo(function ExerciseBlock({ item: given, currentSetId, t
             <Animated.View entering={CURRENT_IN} exiting={SETS_OUT} pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: theme.fill }]} />
           ) : null}
           {/* The name opens the exercise's history, charts and records, as in Strong; ⌄ folds it. */}
+          {/* Held, the name picks the exercise up: the list's drag, which also starts edit mode. */}
+          <Sortable.Handle style={styles.flex}>
           <Pressable
-            // In edit mode the whole block is the sortable list's, to drag.
             disabled={editing}
             onPress={() => router.push({ pathname: '/exercise-info', params: { id: exercise.id } })}
-            onLongPress={() => {
-              haptics.medium();
-              onEdit();
-            }}
-            delayLongPress={350}
             accessibilityRole="button"
-            accessibilityHint="Mostra storico e record. Tieni premuto per modificare gli esercizi"
+            accessibilityHint="Mostra storico e record. Tieni premuto per spostare gli esercizi"
             style={styles.exerciseTitle}>
             {shownComplete ? (
               <View>
@@ -830,6 +829,7 @@ const ExerciseBlock = memo(function ExerciseBlock({ item: given, currentSetId, t
               </AppText>
             </Animated.View>
           </Pressable>
+          </Sortable.Handle>
           <Pressable
             disabled={editing}
             onPress={() => {
@@ -1480,12 +1480,12 @@ function RestBar() {
   const rest = useRestTimer();
   const now = useClock(250, rest !== null);
 
-  // ±15 s: the time gives a little jump and the change floats up from it.
+  // ±15 s: the time grows a little and back, and the change floats up from it.
   const pop = useSharedValue(1);
   const [bump, setBump] = useState<{ id: number; label: string } | null>(null);
   const adjust = (delta: number) => {
     restTimer.adjust(delta);
-    pop.set(withSequence(withTiming(1.14, { duration: 90 }), withSpring(1, { duration: 380, dampingRatio: 0.45 })));
+    pop.set(withSequence(withTiming(1.08, { duration: 90 }), withTiming(1, { duration: 220, easing: Easing.out(Easing.quad) })));
     const id = Date.now();
     setBump({ id, label: delta > 0 ? `+${delta} s` : `−${-delta} s` });
     setTimeout(() => setBump((current) => (current?.id === id ? null : current)), 900);
@@ -1602,7 +1602,8 @@ function mix(from: string, to: string, t: number): string {
 }
 
 const TICK_SIZE = 24;
-const REST_IN = FadeInDown.springify().damping(18).stiffness(180);
+// Rises into place and stops there: no spring, it bounced.
+const REST_IN = FadeInDown.duration(300).easing(Easing.out(Easing.cubic)).withInitialValues({ transform: [{ translateY: 24 }] });
 const REST_OUT = FadeOutDown.duration(320);
 /** The tick appears as the exercise folds, growing into place without going past it. */
 const DONE_IN = new Keyframe({

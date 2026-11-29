@@ -54,23 +54,69 @@ export function useCoachKey(): CoachKeyState {
   );
 }
 
-async function call(path: string, key: string, init?: RequestInit): Promise<unknown> {
-  let response: Response;
-  try {
-    response = await fetch(`${API}/${path}${path.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}`, init);
-  } catch {
-    throw new CoachError(geminiErrorText(0, ''));
-  }
-  const body = await response.text();
-  if (!response.ok) throw Object.assign(new CoachError(geminiErrorText(response.status, body)), { status: response.status });
-  return JSON.parse(body);
+/** Long enough for a long answer; the phone's own limit (60 s with no bytes) would cut it. */
+const TIMEOUT_MS = 150_000;
+
+/**
+ * One request, through XMLHttpRequest rather than fetch: on iOS fetch gives up after a minute of
+ * silence, and Gemini says nothing until the whole answer is written, so long answers read as
+ * "no connection". Status 0 is a request that never got an answer.
+ */
+function request(url: string, init?: { method?: string; body?: string }): Promise<{ status: number; body: string; timedOut: boolean }> {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(init?.method ?? 'GET', url);
+    xhr.timeout = TIMEOUT_MS;
+    if (init?.body) xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.onload = () => resolve({ status: xhr.status, body: xhr.responseText ?? '', timedOut: false });
+    xhr.onerror = () => resolve({ status: 0, body: '', timedOut: false });
+    xhr.ontimeout = () => resolve({ status: 0, body: '', timedOut: true });
+    xhr.send(init?.body ?? null);
+  });
 }
 
-async function models(key: string): Promise<string[]> {
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The seconds Google asks to wait after a limit, when it says so. */
+function retryDelay(body: string): number | null {
+  const match = /"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/.exec(body);
+  return match ? Number(match[1]) : null;
+}
+
+async function call(path: string, key: string, init?: { method?: string; body?: string }): Promise<unknown> {
+  const url = `${API}/${path}${path.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}`;
+  let response = await request(url, init);
+  // A dropped connection, a busy model or a short limit: once more, after a pause, before giving up.
+  const delay = response.status === 429 ? retryDelay(response.body) : null;
+  if ((response.status === 0 && !response.timedOut) || response.status === 503 || (delay !== null && delay <= 20)) {
+    await wait(delay !== null ? delay * 1000 + 500 : 1500);
+    response = await request(url, init);
+  }
+  if (response.status === 0) {
+    throw Object.assign(new CoachError(response.timedOut ? 'Gemini ci ha messo troppo a rispondere, riprova' : geminiErrorText(0, '')), { status: 0 });
+  }
+  if (response.status < 200 || response.status >= 300) {
+    throw Object.assign(new CoachError(geminiErrorText(response.status, response.body)), { status: response.status, body: response.body });
+  }
   try {
-    const listed = (await call('models?pageSize=1000', key)) as { models?: { name: string; supportedGenerationMethods?: string[] }[] };
-    const picked = pickModels(listed.models ?? []);
-    return picked.length > 0 ? picked : FALLBACK_MODELS;
+    return JSON.parse(response.body);
+  } catch {
+    throw new CoachError('Risposta di Gemini illeggibile, riprova');
+  }
+}
+
+/** The models found for the key, read once in a while rather than before every question. */
+let listed: { key: string; at: number; models: string[] } | null = null;
+const LIST_MS = 6 * 60 * 60 * 1000;
+
+async function models(key: string, fresh = false): Promise<string[]> {
+  if (!fresh && listed && listed.key === key && Date.now() - listed.at < LIST_MS) return listed.models;
+  try {
+    const result = (await call('models?pageSize=1000', key)) as { models?: { name: string; supportedGenerationMethods?: string[] }[] };
+    const picked = pickModels(result.models ?? []);
+    const found = picked.length > 0 ? picked : FALLBACK_MODELS;
+    listed = { key, at: Date.now(), models: found };
+    return found;
   } catch (e) {
     // A wrong key is said at once; anything else, the usual model is tried.
     if ((e as { status?: number }).status === 400 || (e as { status?: number }).status === 403) throw e;
@@ -78,10 +124,27 @@ async function models(key: string): Promise<string[]> {
   }
 }
 
+/**
+ * Gemini 3 and later think at length by default, which makes a short answer take a minute: a low
+ * level is plenty for the coach. Older models get no setting, as they do not know it.
+ */
+function thinkingFor(model: string): object | null {
+  const version = /^gemini-(\d+)/.exec(model);
+  return version && Number(version[1]) >= 3 ? { thinkingLevel: 'low' } : null;
+}
+
+/** Questions go one at a time: two at once on the free plan meet the per-minute limit sooner. */
+let queue: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(job: () => Promise<T>): Promise<T> {
+  const next = queue.then(job, job);
+  queue = next.catch(() => undefined);
+  return next;
+}
+
 /** Checks the key with Google and keeps it. */
 export async function saveCoachKey(key: string): Promise<void> {
   const trimmed = key.trim();
-  const found = await models(trimmed);
+  const found = await models(trimmed, true);
   set({ key: trimmed, model: found[0] ?? null });
 }
 
@@ -98,12 +161,19 @@ type GenerateResponse = {
  * One answer to the conversation. The model that answered last goes first; on a limit or a missing
  * model the next Flash is tried.
  */
-export async function askCoach(
+export function askCoach(
   system: string,
   messages: readonly Pick<CoachMessage, 'role' | 'text' | 'about' | 'context'>[],
   /** The JSON shape the answer must have; without it, plain text. */
   schema?: object,
 ): Promise<string> {
+  return oneAtATime(() => ask(system, messages, schema));
+}
+
+/** Models that refused the thinking setting: asked again without it. */
+const noThinking = new Set<string>();
+
+async function ask(system: string, messages: readonly Pick<CoachMessage, 'role' | 'text' | 'about' | 'context'>[], schema?: object): Promise<string> {
   const key = state.key;
   if (!key) throw new CoachError('Manca la chiave di Gemini');
   const list = await models(key);
@@ -111,15 +181,28 @@ export async function askCoach(
   let last: unknown = null;
   for (const model of order.slice(0, 3)) {
     try {
-      const result = (await call(`models/${model}:generateContent`, key, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents: messages.map((m) => ({ role: m.role, parts: [{ text: messageForModel(m) }] })),
-          ...(schema ? { generationConfig: { responseMimeType: 'application/json', responseSchema: schema } } : {}),
-        }),
-      })) as GenerateResponse;
+      const generate = (thinking: object | null) =>
+        call(`models/${model}:generateContent`, key, {
+          method: 'POST',
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: system }] },
+            contents: messages.map((m) => ({ role: m.role, parts: [{ text: messageForModel(m) }] })),
+            generationConfig: {
+              ...(schema ? { responseMimeType: 'application/json', responseSchema: schema } : {}),
+              ...(thinking ? { thinkingConfig: thinking } : {}),
+            },
+          }),
+        });
+      const thinking = noThinking.has(model) ? null : thinkingFor(model);
+      let result: GenerateResponse;
+      try {
+        result = (await generate(thinking)) as GenerateResponse;
+      } catch (e) {
+        const { status, body } = e as { status?: number; body?: string };
+        if (!thinking || status !== 400 || !/thinking/i.test(body ?? '')) throw e;
+        noThinking.add(model);
+        result = (await generate(null)) as GenerateResponse;
+      }
       if (result.promptFeedback?.blockReason) throw new CoachError('Gemini non ha voluto rispondere a questa domanda');
       const candidate = result.candidates?.[0];
       const text = (candidate?.content?.parts ?? [])
@@ -127,12 +210,13 @@ export async function askCoach(
         .map((p) => p.text ?? '')
         .join('')
         .trim();
-      if (!text) throw new CoachError(candidate?.finishReason === 'SAFETY' ? 'Gemini non ha voluto rispondere a questa domanda' : 'Risposta vuota, riprova');
+      if (!text) throw Object.assign(new CoachError(candidate?.finishReason === 'SAFETY' ? 'Gemini non ha voluto rispondere a questa domanda' : 'Risposta vuota, riprova'), { status: candidate?.finishReason === 'SAFETY' ? undefined : 500 });
       if (model !== state.model) set({ model });
       return text;
     } catch (e) {
       last = e;
       const status = (e as { status?: number }).status;
+      // A limit, a missing or busy model, an empty answer: the next Flash may do.
       if (status !== 429 && status !== 404 && !(status && status >= 500)) throw e;
     }
   }
