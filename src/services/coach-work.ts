@@ -32,6 +32,7 @@ import {
   workoutQuestion,
   type CoachMessage,
 } from '@/lib/coach';
+import { parseSupplementDay, SUPPLEMENT_DAY_SCHEMA, supplementDayQuestion, type DayDose, type DoseMove } from '@/lib/coach-supplements';
 import type { DateKey } from '@/lib/dates';
 
 import { askCoach, CoachError } from './coach';
@@ -120,4 +121,20 @@ export function ensureWorkoutNote(db: SQLiteDatabase, today: DateKey, workoutId:
     if (!text) throw new CoachError('Risposta vuota');
     await addCoachWorkoutNote(db, { workoutId, text, at: new Date().toISOString() });
   });
+}
+
+/**
+ * What the coach would move among a day's doses, given what the user will eat: only proposed,
+ * nothing changes until it is applied.
+ */
+export async function proposeSupplementDay(
+  db: SQLiteDatabase,
+  today: DateKey,
+  day: { date: DateKey; name: string; meals: string; doses: readonly DayDose[]; activities: readonly string[] },
+): Promise<DoseMove[]> {
+  const snapshot = { ...(await getCoachSnapshot(db, today)), clock: clockNow() };
+  const json = await askCoach(systemPrompt(snapshot), [{ role: 'user', text: supplementDayQuestion(day.date, day.name, day.meals, day.doses, day.activities) }], SUPPLEMENT_DAY_SCHEMA);
+  const moves = parseSupplementDay(json, day.doses);
+  if (!moves) throw new CoachError('La proposta non è venuta bene, riprova');
+  return moves;
 }

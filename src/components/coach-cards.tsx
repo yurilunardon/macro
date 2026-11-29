@@ -12,10 +12,11 @@ import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { Radius, Spacing } from '@/constants/theme';
 import { getCoachHome, getCoachWorkoutNote } from '@/db/coach';
+import { getSupplementDay, undoSupplementDay } from '@/db/coach-supplements';
 import { useLiveQuery } from '@/db/live';
 import { useTheme } from '@/hooks/use-theme';
 import { lastWeek, readyQuestion, type CoachWeek } from '@/lib/coach';
-import { weekdayOf, type DateKey } from '@/lib/dates';
+import { addDays, weekdayOf, type DateKey } from '@/lib/dates';
 import type { Targets } from '@/lib/goals';
 import { coachFailure, useCoachKey } from '@/services/coach';
 import { ensureDaily, ensureWeek, ensureWorkoutNote } from '@/services/coach-work';
@@ -94,6 +95,36 @@ export function CoachToday({ today }: { today: DateKey }) {
     return <CoachLine text={`Il coach non ha risposto: ${state.failure.charAt(0).toLowerCase()}${state.failure.slice(1)}.`} action="Riprova" onPress={run} />;
   }
   return <CoachLine text={monday ? 'Com’è andata la settimana scorsa?' : 'Cosa conta oggi?'} action="Chiedi al coach" onPress={run} />;
+}
+
+/**
+ * Today and tomorrow in the Calendar, with doses still to take: the way to tell the coach what
+ * will be eaten, so it moves that day's supplements. Once moved, it says so, with "Annulla".
+ */
+export function SupplementDayLine({ date, today, hasDoses }: { date: DateKey; today: DateKey; hasDoses: boolean }) {
+  const db = useSQLiteContext();
+  const router = useRouter();
+  const { key } = useCoachKey();
+  const { data } = useLiveQuery('coach-supplement-day', getSupplementDay, ['settings']);
+  if (!key || data === undefined || (date !== today && date !== addDays(today, 1))) return null;
+  const when = date === today ? 'di oggi' : 'di domani';
+  if (data?.date === date) {
+    return (
+      <View style={styles.dayLine}>
+        <CoachLine text={`Integratori sistemati per i pasti ${when}.`} action="Annulla" onPress={() => void undoSupplementDay(db)} />
+      </View>
+    );
+  }
+  if (!hasDoses) return null;
+  return (
+    <View style={styles.dayLine}>
+      <CoachLine
+        text="Mangi in un modo diverso dal solito? Dimmelo e sistemo gli integratori."
+        action="Sistema"
+        onPress={() => router.push({ pathname: '/supplement-day', params: { date } })}
+      />
+    </View>
+  );
 }
 
 /** A week in three points, with the way to the whole analysis. */
@@ -241,6 +272,7 @@ const styles = StyleSheet.create({
   week: { gap: Spacing.sm, borderRadius: Radius.lg, borderCurve: 'continuous', padding: Spacing.lg },
   point: { flexDirection: 'row', gap: 6 },
   comment: { marginTop: Spacing.lg },
+  dayLine: { marginBottom: Spacing.md },
   reply: { alignSelf: 'flex-start' },
   asks: { flexDirection: 'row', gap: Spacing.sm },
   ask: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, borderRadius: Radius.lg, borderCurve: 'continuous' },

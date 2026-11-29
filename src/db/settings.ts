@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { CoachDaily, CoachMessage, CoachNote, CoachProfile, CoachWeek, CoachWorkoutNote } from '@/lib/coach';
+import type { CoachSupplementDay } from '@/lib/coach-supplements';
 import { DEFAULT_TARGETS, type Profile, type Targets } from '@/lib/goals';
 import type { DateKey } from '@/lib/dates';
 import { resolveLimits, type NutrientLimits } from '@/lib/limits';
@@ -67,6 +68,8 @@ type SettingsMap = {
   coachDaily: CoachDaily;
   /** The coach's comments on the last workouts, newest first. */
   coachWorkouts: CoachWorkoutNote[];
+  /** The last supplements moved by the coach for a day, kept to undo them; null once undone. */
+  coachSupplementDay: CoachSupplementDay | null;
 };
 
 /** A published calendar followed, and how the last reading went. */

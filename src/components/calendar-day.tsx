@@ -26,7 +26,7 @@ import { haptics } from '@/services/haptics';
 import { openAgendaItem } from '@/services/open-agenda-item';
 import { useWorkoutStarting } from '@/services/start-workout';
 
-import { CoachToday } from '@/components/coach-cards';
+import { CoachToday, SupplementDayLine } from '@/components/coach-cards';
 import { AppText } from './app-text';
 import type { DayPageProps } from './day-pager';
 import { Icon } from './icon';
@@ -178,6 +178,10 @@ export const CalendarDay = memo(function CalendarDay({ date, today, onReady }: {
         <View style={styles.coach}>
           <CoachToday today={today} />
         </View>
+      ) : null}
+      {/* Today and tomorrow: the supplements moved to fit the meals, when asked. */}
+      {ready ? (
+        <SupplementDayLine date={date} today={today} hasDoses={plan.entries.some((e) => e.kind === 'supplement' && !e.done && !e.skipped)} />
       ) : null}
 
       <View ref={grid} collapsable={false} style={{ height: gridHeight(firstHour) }}>
