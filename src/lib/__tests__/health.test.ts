@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseHealthDate, parseHealthNumber, parseHealthSamples, sleepStage } from '../health';
+import { parseHealthDate, parseHealthNumber, parseHealthSamples, sleepStage, splitByKind } from '../health';
 
 describe('parseHealthSamples', () => {
   it('reads start|end|value lines, with or without units', () => {
@@ -35,5 +35,13 @@ describe('parseHealthSamples', () => {
     expect(parseHealthNumber('REM')).toBeNull();
     expect(parseHealthNumber('12.345', true)).toBe(12345);
     expect(parseHealthNumber('845', true)).toBe(845);
+  });
+});
+
+describe('splitByKind', () => {
+  it('sends each line to the kind written at its start', () => {
+    const parts = splitByKind('heart_rate|2026-12-01T10:00:00Z|2026-12-01T10:00:00Z|120\nsteps|2026-12-01T10:00:00Z|2026-12-01T11:00:00Z|1.200\n2026-12-01T10:00:00Z|2026-12-01T10:00:00Z|5', 'other');
+    expect([...parts.keys()]).toEqual(['heart_rate', 'steps', 'other']);
+    expect(parseHealthSamples(parts.get('steps')!, true).samples[0].value).toBe(1200);
   });
 });

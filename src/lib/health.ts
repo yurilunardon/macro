@@ -146,3 +146,22 @@ export function sleepStage(text: string | null): SleepStage | null {
   if (/sonno|dorm|asleep|unspecified/.test(t)) return 'asleep';
   return null;
 }
+
+/**
+ * One text for many kinds: each line starts with its kind ("heart_rate|start|end|value"), so a
+ * single "Send to Fuel" at the end of the shortcut carries everything. Lines without a kind of
+ * their own belong to `fallback`.
+ */
+export function splitByKind(text: string, fallback: HealthKind): Map<HealthKind, string> {
+  const out = new Map<HealthKind, string[]>();
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === '') continue;
+    const bar = line.indexOf('|');
+    const head = bar > 0 ? line.slice(0, bar).trim().toLowerCase() : '';
+    const kind = isHealthKind(head) ? head : fallback;
+    const rest = isHealthKind(head) ? line.slice(bar + 1) : line;
+    out.set(kind, [...(out.get(kind) ?? []), rest]);
+  }
+  return new Map([...out].map(([k, lines]) => [k, lines.join('\n')]));
+}
