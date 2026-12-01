@@ -64,7 +64,8 @@
           ]
         }
       ],
-      "@bacons/apple-targets"
+      "@bacons/apple-targets",
+      "./plugins/with-health-intents"
     ],
     "experiments": {
       "typedRoutes": true,

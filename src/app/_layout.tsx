@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { CloudSync } from '@/components/cloud-sync';
 import { FeedSync } from '@/components/feed-sync';
+import { HealthSync } from '@/components/health-sync';
 import { NotificationSync } from '@/components/notification-sync';
 import { ToastHost } from '@/components/toast';
 import { UpdateCheck } from '@/components/update-check';
@@ -183,6 +184,7 @@ export default function RootLayout() {
             </Stack>
             <NotificationSync />
             <FeedSync />
+            <HealthSync />
             <CloudSync />
             <UpdateCheck />
             <ToastHost />

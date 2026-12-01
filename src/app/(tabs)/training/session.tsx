@@ -9,6 +9,9 @@ import { ScreenScroll } from '@/components/screen';
 import { WorkoutRecap } from '@/components/workout-recap';
 import { useLiveQuery } from '@/db/live';
 import { useCoachKey } from '@/services/coach';
+import { getHealthBetween } from '@/db/health';
+import { formatNumber } from '@/lib/format';
+import { Card } from '@/components/card';
 import { deleteWorkout, getPreviousOfSameDay, getRecords, getWorkout, renameWorkout } from '@/db/workouts';
 
 /** A finished workout, opened again: the same recap as at its end. */
@@ -21,8 +24,10 @@ export default function SessionScreen() {
   const id = Number(params.id);
   const { data } = useLiveQuery(`session:${id}`, async (database) => {
     const [workout, records, previous] = await Promise.all([getWorkout(database, id), getRecords(database, id), getPreviousOfSameDay(database, id)]);
-    return { workout, records, previous };
-  }, ['training', 'settings']);
+    // What the Watch measured while it lasted, once Shortcuts has sent it.
+    const health = workout?.endedAt ? await getHealthBetween(database, workout.startedAt, workout.endedAt) : null;
+    return { workout, records, previous, health };
+  }, ['training', 'settings', 'body']);
 
   if (!data) {
     return (
@@ -31,7 +36,7 @@ export default function SessionScreen() {
       </View>
     );
   }
-  const { workout, records, previous } = data;
+  const { workout, records, previous, health } = data;
   if (!workout) {
     return (
       <View style={styles.center}>
@@ -77,10 +82,39 @@ export default function SessionScreen() {
         <Stack.Toolbar.Button icon="trash" accessibilityLabel="Elimina allenamento" onPress={() => void remove()} />
       </Stack.Toolbar>
       <WorkoutRecap workout={workout} records={records} previous={previous} onRename={(name) => void renameWorkout(db, workout.id, name)} />
+      {health && health.samples > 0 ? (
+        <Card style={styles.watch}>
+          <AppText variant="footnote" weight="600" tone="textSecondary">
+            DAL WATCH
+          </AppText>
+          <View style={styles.watchRow}>
+            <WatchNumber value={health.activeKcal} unit="kcal" label="attive" />
+            <WatchNumber value={health.avgHeartRate} unit="bpm" label="medio" />
+            <WatchNumber value={health.maxHeartRate} unit="bpm" label="massimo" />
+          </View>
+        </Card>
+      ) : null}
     </ScreenScroll>
   );
 }
 
+function WatchNumber({ value, unit, label }: { value: number | null; unit: string; label: string }) {
+  return (
+    <View style={styles.watchCell}>
+      <AppText variant="title" weight="700" numeric>
+        {value === null ? '—' : formatNumber(Math.round(value), 0)}
+        <AppText variant="footnote" tone="textSecondary">{` ${unit}`}</AppText>
+      </AppText>
+      <AppText variant="footnote" tone="textSecondary">
+        {label}
+      </AppText>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  watch: { marginTop: 16, gap: 8 },
+  watchRow: { flexDirection: 'row' },
+  watchCell: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

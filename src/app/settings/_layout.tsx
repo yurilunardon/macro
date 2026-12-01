@@ -11,6 +11,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="index" options={{ title: 'Impostazioni' }} />
       <Stack.Screen name="reminders" options={{ title: 'Promemoria' }} />
       <Stack.Screen name="cloud" options={{ title: 'Backup online' }} />
+      <Stack.Screen name="health" options={{ title: 'Apple Watch e Salute' }} />
     </Stack>
   );
 }

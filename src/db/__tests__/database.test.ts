@@ -10,6 +10,7 @@ import { addDays, todayKey } from '@/lib/dates';
 
 import { addActivity, getActivityTypes } from '../calendar';
 import { getDayPlan, setDayType, setTrainingSettings } from '../days';
+import { getHealthBetween, getHealthStatus, saveHealthSamples } from '../health';
 import { startWorkout } from '../workouts';
 import { deleteMeasurementsOn, getMeasurements, setMeasurements } from '../measurements';
 import { deleteRecipe, getRecipe, getRecipes, saveRecipe } from '../recipes';
@@ -117,6 +118,7 @@ describe('migrations', () => {
       'entries',
       'exercises',
       'foods',
+      'health_samples',
       'measurements',
       'program_days',
       'programs',
@@ -662,5 +664,28 @@ describe('backup', () => {
     broken.foods.push({ ...broken.foods[0] }); // duplicate primary key
     await expect(restoreBackup(db, broken)).rejects.toThrow();
     expect(await searchLocalFoods(db, 'skyr')).toHaveLength(1);
+  });
+});
+
+describe('Apple Health from Shortcuts', () => {
+  it('keeps each sample once and measures a workout', async () => {
+    const hr = (t: string, v: number) => ({ start: t, end: t, value: v, text: null });
+    const samples = [hr('2026-12-01T10:00:00.000Z', 100), hr('2026-12-01T10:30:00.000Z', 150), hr('2026-12-01T12:00:00.000Z', 70)];
+    expect(await saveHealthSamples(db, 'heart_rate', samples)).toBe(3);
+    // Sent again by the next run: nothing new.
+    expect(await saveHealthSamples(db, 'heart_rate', samples)).toBe(0);
+    await saveHealthSamples(db, 'active_energy', [
+      { start: '2026-12-01T10:00:00.000Z', end: '2026-12-01T10:30:00.000Z', value: 200, text: null },
+      // Half inside the workout: half of it counts.
+      { start: '2026-12-01T10:50:00.000Z', end: '2026-12-01T11:10:00.000Z', value: 100, text: null },
+    ]);
+    const h = await getHealthBetween(db, '2026-12-01T10:00:00.000Z', '2026-12-01T11:00:00.000Z');
+    expect(h.activeKcal).toBeCloseTo(250);
+    expect(h.avgHeartRate).toBe(125);
+    expect(h.maxHeartRate).toBe(150);
+    expect((await getHealthStatus(db)).map((s) => [s.kind, s.count])).toEqual([
+      ['active_energy', 2],
+      ['heart_rate', 3],
+    ]);
   });
 });

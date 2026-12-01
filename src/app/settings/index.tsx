@@ -140,6 +140,12 @@ export default function SettingsScreen() {
       <SectionTitle>Allenamento</SectionTitle>
       <ListGroup>
         <Row
+          title="Apple Watch e Salute"
+          subtitle="Calorie, battito e sonno da Comandi Rapidi"
+          icon={<Icon name="applewatch" size={20} tone="accent" />}
+          onPress={() => router.push('/settings/health')}
+        />
+        <Row
           title="Nomi degli esercizi in inglese"
           subtitle={language === 'en' ? 'Bench press, poi Panca piana' : 'Panca piana, poi Bench press'}
           chevron={false}

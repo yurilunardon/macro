@@ -364,6 +364,19 @@ export const MIGRATIONS: readonly Migration[] = [
   `ALTER TABLE recipe_ingredients ADD COLUMN cook_factor REAL;`,
   // 15: recipes estimated before bigoli and other pasta were known, worked out again.
   refreshRecipeEstimates,
+  // 16: Apple Health, as Shortcuts sends it: every sample once, whatever comes twice.
+  `
+  CREATE TABLE health_samples (
+    kind TEXT NOT NULL,
+    start TEXT NOT NULL,
+    end TEXT NOT NULL,
+    value REAL,
+    text TEXT,
+    received_at TEXT NOT NULL,
+    PRIMARY KEY (kind, start, end, text)
+  );
+  CREATE INDEX health_samples_time ON health_samples (start);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
