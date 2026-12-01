@@ -11,6 +11,7 @@ import { recentFoodsScreen } from '@/db/screens';
 import { saveMealFromDiary } from '@/db/saved-meals';
 import { getDoseChanges, getDoseTimes, getSupplements, setDoseTaken } from '@/db/supplements';
 import { Spacing } from '@/constants/theme';
+import { useActivityColors } from '@/hooks/use-activity-colors';
 import { useTheme } from '@/hooks/use-theme';
 import { addDays, daysBetween, formatDaySubtitle, formatDayTitle, formatLongDate, type DateKey } from '@/lib/dates';
 import { countLabel, formatKcal, formatNumber } from '@/lib/format';
@@ -79,6 +80,7 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
   const db = useSQLiteContext();
   const router = useRouter();
   const theme = useTheme();
+  const activityColors = useActivityColors();
   const hidden = usePendingDeletes();
 
   const { data } = useLiveQuery(
@@ -234,7 +236,8 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
     void setDayType(db, date, type === data?.plan.scheduledType ? null : type);
   };
 
-  const dayType = data?.plan.dayType ?? null;
+  // With the movement counted, the kind of day no longer sets the targets: no menu for it.
+  const dayType = data?.plan.movement ? null : (data?.plan.dayType ?? null);
   // "Oggi", "Ieri", "Domani", or how far away: the week strip above already marks today.
   const relative = Math.abs(daysBetween(today, date)) <= 1 ? formatDayTitle(date, today) : formatDaySubtitle(date, today);
 
@@ -306,17 +309,59 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
         ) : null}
 
         {/* Straight on the page, as the rings in Fitness: what is left of the day comes first. */}
-        <View style={styles.summary}>
-          <CalorieRing eaten={shownTotals.kcal} target={targets?.kcal ?? 0} slowMs={slowMs} />
-          {targets ? (
+        {data.plan.movement && targets ? (
+          // The rest day plus what moving added (option C of round 22): two rings as in Fitness,
+          // the numbers beside them, the macros below.
+          <View style={styles.moveBlock}>
+            <View style={styles.summary}>
+              <CalorieRing
+                eaten={shownTotals.kcal}
+                target={targets.kcal}
+                size={150}
+                slowMs={slowMs}
+                inner={{ part: data.plan.movement.total / Math.max(600, data.plan.movement.total), color: activityColors.pink }}
+              />
+              <View style={styles.moveNumbers}>
+                <View>
+                  <AppText variant="caption" weight="600" tone="textSecondary">
+                    MANGIATE
+                  </AppText>
+                  <AppText variant="title" weight="700" numeric style={{ color: theme.accent }}>
+                    {formatKcal(shownTotals.kcal)}
+                    <AppText variant="footnote" tone="textSecondary" numeric>{` / ${formatKcal(targets.kcal)}`}</AppText>
+                  </AppText>
+                </View>
+                <View>
+                  <AppText variant="caption" weight="600" tone="textSecondary">
+                    DAL MOVIMENTO
+                  </AppText>
+                  <AppText variant="title" weight="700" numeric style={{ color: activityColors.pink }}>
+                    {`+${formatKcal(data.plan.movement.total)}`}
+                    <AppText variant="footnote" tone="textSecondary">{data.plan.movement.estimated ? ' kcal · stima' : ' kcal'}</AppText>
+                  </AppText>
+                </View>
+              </View>
+            </View>
             <MacroBars
               totals={shownTotals}
               targets={targets}
               slowMs={slowMs}
               onPress={(key) => router.push({ pathname: '/nutrients', params: { date, key } })}
             />
-          ) : null}
-        </View>
+          </View>
+        ) : (
+          <View style={styles.summary}>
+            <CalorieRing eaten={shownTotals.kcal} target={targets?.kcal ?? 0} slowMs={slowMs} />
+            {targets ? (
+              <MacroBars
+                totals={shownTotals}
+                targets={targets}
+                slowMs={slowMs}
+                onPress={(key) => router.push({ pathname: '/nutrients', params: { date, key } })}
+              />
+            ) : null}
+          </View>
+        )}
 
         {/*
           Each meal is one block, as in MyFitnessPal and FoodNoms: its name and calories at the
@@ -570,6 +615,8 @@ const styles = StyleSheet.create({
   heading: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingTop: Spacing.md, paddingBottom: Spacing.sm, minHeight: 64 },
   banner: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.md },
   summary: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm },
+  moveBlock: { gap: Spacing.sm, paddingBottom: Spacing.sm },
+  moveNumbers: { flex: 1, gap: Spacing.md },
   meal: { marginTop: Spacing.lg },
   mealHeader: {
     flexDirection: 'row',

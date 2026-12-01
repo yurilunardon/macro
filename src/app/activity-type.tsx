@@ -45,12 +45,13 @@ function TypeForm({ type }: { type: ActivityType | null }) {
   const [symbol, setSymbol] = useState(type?.symbol ?? 'figure.run');
   const [color, setColor] = useState(type?.color ?? 'blue');
   const [minutes, setMinutes] = useState(type?.minutes ?? 60);
+  const [kcal, setKcal] = useState(type?.kcalPerHour ?? 250);
   const valid = name.trim() !== '';
   const isGym = type?.ref === GYM_REF;
 
   const save = async () => {
     if (!valid) return;
-    const input = { name, symbol, color, minutes };
+    const input = { name, symbol, color, minutes, kcalPerHour: kcal };
     if (type) await updateActivityType(db, type.id, input);
     else await addActivityType(db, input);
     haptics.success();
@@ -94,6 +95,21 @@ function TypeForm({ type }: { type: ActivityType | null }) {
         </View>
       </ListGroup>
       <SectionFooter>Quella abituale: vale per il tempo nel report quando un’attività non ha la sua.</SectionFooter>
+
+      <ListGroup>
+        <View style={styles.row}>
+          <AppText style={styles.flex}>Calorie all’ora</AppText>
+          <StepButton symbol="minus" label="25 kcal in meno" disabled={kcal <= 0} onPress={() => setKcal(Math.max(0, kcal - 25))} />
+          <AppText numeric style={styles.value}>
+            {kcal}
+          </AppText>
+          <StepButton symbol="plus" label="25 kcal in più" disabled={kcal >= 1500} onPress={() => setKcal(Math.min(1500, kcal + 25))} />
+        </View>
+      </ListGroup>
+      <SectionFooter>
+        Quante ne bruci in più che stando fermo, in un’ora. Si aggiungono all’obiettivo del giorno quando il Watch non c’è:
+        se l’attività la registra il Watch, conta il suo dato.
+      </SectionFooter>
 
       <SectionTitle>Colore</SectionTitle>
       <View style={[styles.palette, { backgroundColor: theme.card }]}>

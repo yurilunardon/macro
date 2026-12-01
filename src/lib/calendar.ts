@@ -41,6 +41,8 @@ export type ActivityType = {
   color: ActivityColor;
   /** Usual length, in minutes, for activities without their own. */
   minutes: number | null;
+  /** kcal burnt in an hour beyond sitting still, when the Watch does not measure it. */
+  kcalPerHour: number | null;
   archived: boolean;
 };
 

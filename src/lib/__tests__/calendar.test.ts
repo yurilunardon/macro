@@ -46,9 +46,9 @@ const VOLLEY = 2;
 const MATCH = 3;
 
 const types: ActivityType[] = [
-  { id: GYM, ref: 'gym', name: 'Palestra', symbol: 'dumbbell.fill', color: 'green', minutes: 60, archived: false },
-  { id: VOLLEY, ref: 'volleyball', name: 'Pallavolo', symbol: 'figure.volleyball', color: 'orange', minutes: 90, archived: false },
-  { id: MATCH, ref: 'match', name: 'Partita', symbol: 'trophy.fill', color: 'red', minutes: 120, archived: false },
+  { id: GYM, ref: 'gym', name: 'Palestra', symbol: 'dumbbell.fill', color: 'green', minutes: 60, kcalPerHour: null, archived: false },
+  { id: VOLLEY, ref: 'volleyball', name: 'Pallavolo', symbol: 'figure.volleyball', color: 'orange', minutes: 90, kcalPerHour: null, archived: false },
+  { id: MATCH, ref: 'match', name: 'Partita', symbol: 'trophy.fill', color: 'red', minutes: 120, kcalPerHour: null, archived: false },
 ];
 
 const plan = (fields: Partial<ActivityPlan>): ActivityPlan => ({
@@ -425,9 +425,9 @@ describe('supplementReminders', () => {
 describe('the rules of volleyball', () => {
   const kinds = { gym: 1, match: 2, practice: 3 };
   const types = new Map([
-    [1, { id: 1, ref: 'gym', name: 'Palestra', symbol: 's', color: 'green' as const, minutes: 90, archived: false }],
-    [2, { id: 2, ref: 'match', name: 'Partita', symbol: 's', color: 'red' as const, minutes: 120, archived: false }],
-    [3, { id: 3, ref: 'volleyball', name: 'Pallavolo', symbol: 's', color: 'orange' as const, minutes: 120, archived: false }],
+    [1, { id: 1, ref: 'gym', name: 'Palestra', symbol: 's', color: 'green' as const, minutes: 90, kcalPerHour: null, archived: false }],
+    [2, { id: 2, ref: 'match', name: 'Partita', symbol: 's', color: 'red' as const, minutes: 120, kcalPerHour: null, archived: false }],
+    [3, { id: 3, ref: 'volleyball', name: 'Pallavolo', symbol: 's', color: 'orange' as const, minutes: 120, kcalPerHour: null, archived: false }],
   ]);
   const occ = (typeId: number, date: string, time: string | null, minutes = 90): Occurrence => ({ key: `${typeId}:${date}:${time}`, recordId: null, planId: 1, typeId, date, time, minutes, dayId: null, note: null, status: 'planned' });
   const agendaOf = (occurrences: Occurrence[], today = '2026-11-05') => buildAgenda({ occurrences, workouts: [], gymTypeId: 1, today, rotation: null, kinds });

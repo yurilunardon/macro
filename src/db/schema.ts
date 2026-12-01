@@ -377,6 +377,13 @@ export const MIGRATIONS: readonly Migration[] = [
   );
   CREATE INDEX health_samples_time ON health_samples (start);
   `,
+  // 17: what an activity burns in an hour beyond sitting still, for the days without the Watch.
+  `
+  ALTER TABLE activity_types ADD COLUMN kcal_per_hour INTEGER;
+  UPDATE activity_types SET kcal_per_hour = 200 WHERE ref = 'gym';
+  UPDATE activity_types SET kcal_per_hour = 300 WHERE ref = 'volleyball';
+  UPDATE activity_types SET kcal_per_hour = 250 WHERE ref = 'match';
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

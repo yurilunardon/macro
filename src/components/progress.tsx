@@ -70,6 +70,8 @@ type CalorieRingProps = {
    * e.g. while the day's foods are taken away.
    */
   slowMs?: number;
+  /** A thinner ring inside, filled to this part (0–1): what moving added to the day. */
+  inner?: { part: number; color: string };
 };
 
 /**
@@ -77,7 +79,7 @@ type CalorieRingProps = {
  * close the day is to the goal; it fills and changes colour smoothly when food is added or the
  * day changes.
  */
-export function CalorieRing({ eaten, target, size = 176, slowMs }: CalorieRingProps) {
+export function CalorieRing({ eaten, target, size = 176, slowMs, inner }: CalorieRingProps) {
   const theme = useTheme();
   // The day's main number: a big ring, with a stroke that grows with it.
   const stroke = Math.round(size * 0.09);
@@ -151,9 +153,15 @@ export function CalorieRing({ eaten, target, size = 176, slowMs }: CalorieRingPr
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
           animatedProps={ringProps}
         />
+        {inner ? <InnerRing size={size} outer={stroke} part={inner.part} color={inner.color} track={theme.track} /> : null}
       </Svg>
       <View style={styles.ringCenter} pointerEvents="none">
-        <AppText variant="title" numeric tone={over ? 'danger' : 'text'} style={styles.ringNumber}>
+        <AppText
+          variant="title"
+          numeric
+          tone={over ? 'danger' : 'text'}
+          // Sized with the ring: 38 at the diary's usual 176.
+          style={[styles.ringNumber, size !== 176 && { fontSize: Math.round(size * 0.2), lineHeight: Math.round(size * 0.2) + 6 }]}>
           {formatKcal(left)}
         </AppText>
         <AppText variant="footnote" tone="textSecondary">
@@ -161,6 +169,32 @@ export function CalorieRing({ eaten, target, size = 176, slowMs }: CalorieRingPr
         </AppText>
       </View>
     </View>
+  );
+}
+
+/** The ring of movement inside the calories': thinner, its own colour, as in Fitness. */
+function InnerRing({ size, outer, part, color, track }: { size: number; outer: number; part: number; color: string; track: string }) {
+  const stroke = Math.max(4, Math.round(outer * 0.55));
+  const r = (size - outer) / 2 - outer / 2 - stroke / 2 - 3;
+  const c = 2 * Math.PI * r;
+  const p = Math.max(0, Math.min(1, part));
+  return (
+    <>
+      <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
+      {p > 0.002 ? (
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          stroke={color}
+          strokeWidth={stroke}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${c * p} ${c}`}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      ) : null}
+    </>
   );
 }
 

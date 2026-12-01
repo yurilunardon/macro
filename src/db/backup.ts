@@ -90,7 +90,7 @@ const WORKOUT_SET_COLUMNS = [
 ] as const satisfies readonly (keyof WorkoutSetRow)[];
 
 const ACTIVITY_TYPE_COLUMNS = [
-  'id', 'ref', 'name', 'symbol', 'color', 'minutes', 'position', 'archived', 'created_at',
+  'id', 'ref', 'name', 'symbol', 'color', 'minutes', 'position', 'archived', 'created_at', 'kcal_per_hour',
 ] as const satisfies readonly (keyof ActivityTypeRow)[];
 const ACTIVITY_PLAN_COLUMNS = [
   'id', 'type_id', 'weekdays', 'time', 'minutes', 'day_id', 'note', 'start_date', 'end_date', 'created_at',

@@ -181,6 +181,7 @@ export type ActivityTypeRow = {
   position: number;
   archived: number;
   created_at: string;
+  kcal_per_hour: number | null;
 };
 export type ActivityPlanRow = {
   id: number;
@@ -450,6 +451,7 @@ const ACTIVITY_TYPE_COLUMNS: Record<keyof ActivityTypeRow, Check> = {
   position: 'number',
   archived: 'number',
   created_at: 'string',
+  kcal_per_hour: 'number?',
 };
 const ACTIVITY_PLAN_COLUMNS: Record<keyof ActivityPlanRow, Check> = {
   id: 'number',

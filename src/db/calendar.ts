@@ -29,6 +29,7 @@ type TypeRow = {
   symbol: string;
   color: string;
   minutes: number | null;
+  kcal_per_hour: number | null;
   archived: number;
 };
 
@@ -62,9 +63,9 @@ type RecordRow = {
 
 /** The kinds every calendar starts with. The gym cannot be deleted: it is where the workouts go. */
 const BUILT_IN_TYPES = [
-  { ref: GYM_REF, name: 'Palestra', symbol: 'dumbbell.fill', color: 'green', minutes: 60 },
-  { ref: PRACTICE_REF, name: 'Pallavolo', symbol: 'figure.volleyball', color: 'orange', minutes: 90 },
-  { ref: MATCH_REF, name: 'Partita', symbol: 'trophy.fill', color: 'red', minutes: 120 },
+  { ref: GYM_REF, name: 'Palestra', symbol: 'dumbbell.fill', color: 'green', minutes: 60, kcal: 200 },
+  { ref: PRACTICE_REF, name: 'Pallavolo', symbol: 'figure.volleyball', color: 'orange', minutes: 90, kcal: 300 },
+  { ref: MATCH_REF, name: 'Partita', symbol: 'trophy.fill', color: 'red', minutes: 120, kcal: 250 },
 ] as const;
 
 /** Adds the built-in kinds missing, e.g. after restoring a backup made before the calendar. */
@@ -72,13 +73,14 @@ export async function seedActivityTypes(db: SQLiteDatabase): Promise<void> {
   const now = new Date().toISOString();
   for (const [position, t] of BUILT_IN_TYPES.entries()) {
     await db.runAsync(
-      `INSERT OR IGNORE INTO activity_types (ref, name, symbol, color, minutes, position, archived, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, 0, ?)`,
+      `INSERT OR IGNORE INTO activity_types (ref, name, symbol, color, minutes, kcal_per_hour, position, archived, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
       t.ref,
       t.name,
       t.symbol,
       t.color,
       t.minutes,
+      t.kcal,
       position,
       now,
     );
@@ -93,6 +95,7 @@ function typeFromRow(row: TypeRow): ActivityType {
     symbol: row.symbol,
     color: isActivityColor(row.color) ? row.color : 'blue',
     minutes: row.minutes,
+    kcalPerHour: row.kcal_per_hour ?? null,
     archived: row.archived === 1,
   };
 }
@@ -144,21 +147,22 @@ function recordFromRow(row: RecordRow): ActivityRecord {
 /** Every kind, the deleted ones too (past activities still show with them), in the user's order. */
 export async function getActivityTypes(db: SQLiteDatabase): Promise<ActivityType[]> {
   const rows = await db.getAllAsync<TypeRow>(
-    'SELECT id, ref, name, symbol, color, minutes, archived FROM activity_types ORDER BY position, id',
+    'SELECT id, ref, name, symbol, color, minutes, kcal_per_hour, archived FROM activity_types ORDER BY position, id',
   );
   return rows.map(typeFromRow);
 }
 
-export type ActivityTypeInput = Pick<ActivityType, 'name' | 'symbol' | 'color' | 'minutes'>;
+export type ActivityTypeInput = Pick<ActivityType, 'name' | 'symbol' | 'color' | 'minutes'> & { kcalPerHour?: number | null };
 
 export async function addActivityType(db: SQLiteDatabase, input: ActivityTypeInput): Promise<number> {
   const last = await db.getFirstAsync<{ p: number | null }>('SELECT MAX(position) AS p FROM activity_types');
   const result = await db.runAsync(
-    'INSERT INTO activity_types (name, symbol, color, minutes, position, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    'INSERT INTO activity_types (name, symbol, color, minutes, kcal_per_hour, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     input.name.trim(),
     input.symbol,
     input.color,
     input.minutes,
+    input.kcalPerHour ?? null,
     (last?.p ?? -1) + 1,
     new Date().toISOString(),
   );
@@ -168,11 +172,12 @@ export async function addActivityType(db: SQLiteDatabase, input: ActivityTypeInp
 
 export async function updateActivityType(db: SQLiteDatabase, id: number, input: ActivityTypeInput): Promise<void> {
   await db.runAsync(
-    'UPDATE activity_types SET name = ?, symbol = ?, color = ?, minutes = ? WHERE id = ?',
+    'UPDATE activity_types SET name = ?, symbol = ?, color = ?, minutes = ?, kcal_per_hour = ? WHERE id = ?',
     input.name.trim(),
     input.symbol,
     input.color,
     input.minutes,
+    input.kcalPerHour ?? null,
     id,
   );
   notifyChange('calendar');

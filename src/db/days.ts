@@ -2,8 +2,10 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { todayKey, type DateKey } from '@/lib/dates';
 import type { DayType, Targets } from '@/lib/goals';
+import { withMovement, type Movement } from '@/lib/movement';
 
 import { getActivityDates } from './calendar';
+import { getMovements } from './movement';
 import { notifyChange } from './live';
 import { deleteSetting, getSetting, getTargets, setSetting } from './settings';
 
@@ -26,6 +28,11 @@ export type DayPlan = {
   overridden: boolean;
   /** What the calendar says, before any choice by hand; null as `dayType`. */
   scheduledType: DayType | null;
+  /**
+   * With rest-day targets, the day is the rest day plus what moving added (lib/movement), and the
+   * kind of day no longer sets the targets. Null with one set of targets for every day.
+   */
+  movement: Movement | null;
 };
 
 export async function getTrainingSettings(db: SQLiteDatabase): Promise<TrainingSettings> {
@@ -47,9 +54,10 @@ export async function getDayPlans(db: SQLiteDatabase, dates: readonly DateKey[])
   const [{ targets, isDefault }, training] = await Promise.all([getTargets(db), getTrainingSettings(db)]);
   const plans = new Map<DateKey, DayPlan>();
   if (!training.restTargets) {
-    for (const date of dates) plans.set(date, { targets, isDefault, dayType: null, overridden: false, scheduledType: null });
+    for (const date of dates) plans.set(date, { targets, isDefault, dayType: null, overridden: false, scheduledType: null, movement: null });
     return plans;
   }
+  const movements = await getMovements(db, dates, todayKey());
   const overrides = new Map<string, DayType>();
   const workoutDays = new Set<string>();
   if (dates.length > 0) {
@@ -70,12 +78,14 @@ export async function getDayPlans(db: SQLiteDatabase, dates: readonly DateKey[])
     // agenda marks it skipped), and so is any day with nothing. A choice by hand wins.
     const scheduledType: DayType = workoutDays.has(date) ? 'training' : 'rest';
     const dayType = override ?? scheduledType;
+    const movement = movements.get(date) ?? null;
     plans.set(date, {
-      targets: dayType === 'rest' ? training.restTargets : targets,
+      targets: withMovement(training.restTargets, movement),
       isDefault,
       dayType,
       overridden: override !== null,
       scheduledType,
+      movement,
     });
   }
   return plans;

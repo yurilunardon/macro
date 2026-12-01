@@ -507,36 +507,35 @@ describe('training and rest days', () => {
 
   it('uses the same targets every day until rest days are configured', async () => {
     await setSetting(db, 'targets', training);
-    expect(await getDayPlan(db, '2026-10-25')).toEqual({ targets: training, isDefault: false, dayType: null, overridden: false, scheduledType: null });
+    expect(await getDayPlan(db, '2026-10-25')).toEqual({ targets: training, isDefault: false, dayType: null, overridden: false, scheduledType: null, movement: null });
   });
 
-  it('takes the days from the calendar, with days set by hand winning', async () => {
+  it('is the rest day plus what moving adds, from the calendar', async () => {
     await setSetting(db, 'targets', training);
-    // The weekdays of the old setting no longer count: Monday 2026-10-26 is in them, and is a rest day.
     await setTrainingSettings(db, { restTargets: rest, trainingWeekdays: [1, 3, 5] });
     const types = await getActivityTypes(db);
     const gym = types.find((t) => t.ref === 'gym')!;
-    const volley = types.find((t) => t.ref !== 'gym')!;
+    const volley = types.find((t) => t.ref === 'volleyball')!;
     const ahead = addDays(todayKey(), 3);
     const gone = addDays(todayKey(), -3);
-    // A gym day ahead and an activity are training; a gym day gone by with no workout is rest.
     await addActivity(db, { typeId: gym.id, date: ahead, time: '18:00', minutes: 60, dayId: null, note: null });
     await addActivity(db, { typeId: gym.id, date: gone, time: '18:00', minutes: 60, dayId: null, note: null });
     await addActivity(db, { typeId: volley.id, date: addDays(todayKey(), -5), time: '20:00', minutes: 90, dayId: null, note: null });
-    expect(await getDayPlan(db, ahead)).toMatchObject({ targets: training, dayType: 'training', overridden: false });
-    expect(await getDayPlan(db, gone)).toMatchObject({ targets: rest, dayType: 'rest' });
-    expect(await getDayPlan(db, addDays(todayKey(), -5))).toMatchObject({ dayType: 'training' });
-    expect(await getDayPlan(db, '2026-10-26')).toMatchObject({ targets: rest, dayType: 'rest' });
+    // A gym day ahead: 200 kcal an hour, estimated, all to the carbohydrates.
+    expect(await getDayPlan(db, ahead)).toMatchObject({ targets: { kcal: 2600, carbs: 320 }, dayType: 'training', movement: { total: 200, estimated: true } });
+    // A gym day gone by with no workout adds nothing.
+    expect(await getDayPlan(db, gone)).toMatchObject({ targets: rest, dayType: 'rest', movement: { total: 0 } });
+    // Volleyball, without the Watch: 300 kcal an hour for 90 minutes.
+    expect((await getDayPlan(db, addDays(todayKey(), -5))).targets.kcal).toBe(2850);
+    expect(await getDayPlan(db, '2026-10-26')).toMatchObject({ targets: rest });
 
-    // A workout logged on a day with nothing planned makes it a training day.
+    // A workout logged with nothing planned counts by its length (left running: at most 3 hours).
     const quiet = addDays(todayKey(), -8);
     await startWorkout(db, { now: new Date(`${quiet}T10:00:00`), quiet: true });
-    expect(await getDayPlan(db, quiet)).toMatchObject({ dayType: 'training', scheduledType: 'training' });
+    expect(await getDayPlan(db, quiet)).toMatchObject({ dayType: 'training', movement: { total: 600 } });
 
     await setDayType(db, gone, 'training');
-    expect(await getDayPlan(db, gone)).toMatchObject({ targets: training, dayType: 'training', overridden: true, scheduledType: 'rest' });
-    await setDayType(db, gone, null);
-    expect(await getDayPlan(db, gone)).toMatchObject({ dayType: 'rest', overridden: false });
+    expect(await getDayPlan(db, gone)).toMatchObject({ overridden: true, targets: rest });
   });
 
   it('goes back to one set of targets when rest days are turned off', async () => {
