@@ -7,7 +7,12 @@ import { useWorkoutStarting } from '@/services/start-workout';
 import { useClock } from './use-clock';
 
 export type WorkoutStatus = {
+  id: number;
   name: string;
+  /** Minutes since it started. */
+  minutes: number;
+  /** What comes after the rest, as the rest timer says it ("Prossima serie: …"). */
+  restLabel: string | null;
   /** The time since it started; the rest left during a rest; "Vai!" once that is over. */
   time: string;
   resting: boolean;
@@ -16,8 +21,10 @@ export type WorkoutStatus = {
   /** Sets ticked, and how many there are. */
   done: number;
   total: number;
-  /** The exercise of the set to do now. */
+  /** The exercise of the set to do now, which of its sets, and the exercise after it. */
   current: WorkoutExercise | null;
+  currentSet: number | null;
+  next: WorkoutExercise | null;
 };
 
 /**
@@ -38,13 +45,19 @@ export function useWorkoutStatus(): WorkoutStatus | null {
   const ready = rest !== null && !resting;
   const exercises = workout?.exercises ?? [];
   const progress = workoutProgress(exercises);
+  const at = progress.current?.exercise ?? -1;
   return {
+    id: active.id,
     name: active.name,
+    minutes: Math.max(0, Math.floor((now - new Date(active.startedAt).getTime()) / 60_000)),
+    restLabel: resting ? rest.label : null,
     time: ready ? 'Vai!' : formatDuration((resting ? rest.endsAt - now : now - new Date(active.startedAt).getTime()) / 1000),
     resting,
     ready,
     done: progress.done,
     total: progress.total,
     current: progress.current ? (exercises[progress.current.exercise] ?? null) : null,
+    currentSet: progress.current?.set ?? null,
+    next: at >= 0 ? (exercises.slice(at + 1).find((e) => e.sets.some((set) => !set.done)) ?? null) : null,
   };
 }

@@ -9,6 +9,43 @@ public class NotchedTabBarModule: Module {
     Name("NotchedTabBar")
 
     View(NotchedTabBarView.self)
+    View(NotchedPillView.self)
+  }
+}
+
+public final class NotchedPillProps: ExpoSwiftUI.ViewProps {
+  /// How far the pill's bottom edge goes below the top of the tab bar's view, where the calendar's
+  /// button begins: the cradle in its bottom edge opens around the button by that much.
+  @Field var overlap: Double = 12
+}
+
+/// The bar of the workout in progress, over the tab bar: a capsule of the same glass whose bottom
+/// edge opens in a round cradle around the calendar's button, as the tab bar's top edge does.
+/// Only drawn: React Native lays the content and the touches over it.
+struct NotchedPillView: ExpoSwiftUI.View, ExpoSwiftUI.WithHostingView {
+  @ObservedObject var props: NotchedPillProps
+
+  init(props: NotchedPillProps) {
+    self.props = props
+  }
+
+  var body: some View {
+    // The button's centre is half its size below the tab bar view's top, so below the pill's
+    // bottom edge by that less the overlap: a cradle centred outside the shape, biting into it.
+    let shape = FlippedShape(base: NotchedCapsule(
+      sink: CGFloat(props.overlap) - Metrics.fab / 2, radius: Metrics.cradleRadius, shoulder: Metrics.shoulder))
+    Color.clear
+      .barGlass(in: shape, tint: nil)
+      .allowsHitTesting(false)
+  }
+}
+
+/// A shape turned upside down within its frame: the tab bar's cradle, for a bottom edge.
+struct FlippedShape<Base: Shape>: Shape {
+  var base: Base
+
+  func path(in rect: CGRect) -> Path {
+    base.path(in: rect).applying(CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: 2 * rect.minY + rect.height))
   }
 }
 

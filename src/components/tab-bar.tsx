@@ -18,7 +18,9 @@ import { NOTCHED_TAB_BAR_BUTTON, NOTCHED_TAB_BAR_HEIGHT, NotchedTabBarView } fro
 
 import { AppText } from './app-text';
 import { Icon } from './icon';
-import { WORKOUT_BAR_GAP, WORKOUT_BAR_HEIGHT, WorkoutPill } from './workout-pill';
+import { useWorkoutStatus } from '@/hooks/use-workout-status';
+
+import { WORKOUT_BAR_OVERLAP, WORKOUT_BAR_RISE, WorkoutPill, useWorkoutBarHidden } from './workout-pill';
 
 const glass = isLiquidGlassAvailable();
 
@@ -57,7 +59,7 @@ function barBottom(safeBottom: number): number {
  */
 export function tabBarInset(safeBottom: number, workoutBar = false): number {
   // With a workout running, its bar sits on top of ours: the pages' ends scroll out from under both.
-  const top = barBottom(safeBottom) + HEIGHT + Spacing.sm + (workoutBar ? WORKOUT_BAR_HEIGHT + WORKOUT_BAR_GAP : 0);
+  const top = barBottom(safeBottom) + HEIGHT + Spacing.sm + (workoutBar ? WORKOUT_BAR_RISE : 0);
   return Platform.OS === 'web' ? top : top - safeBottom;
 }
 
@@ -107,14 +109,21 @@ export function TabBar({ state, emitter, navigateToTab, screen, safeBottom, left
     haptics.selection();
     navigateToTab(route.key);
   };
-  const bar: BarProps = { width, focused, tabs, left, right, press, openCalendar: () => press(center) };
+  // The workout's bar put away: its time takes the place of Allenamento's icon and name.
+  const status = useWorkoutStatus();
+  const barHidden = useWorkoutBarHidden(status?.id ?? null);
+  const shownTabs =
+    barHidden && status && tabs[right]
+      ? { ...tabs, [right]: { ...tabs[right], label: status.time, icon: 'timer' as SFSymbol, selectedIcon: 'timer' as SFSymbol } }
+      : tabs;
+  const bar: BarProps = { width, focused, tabs: shownTabs, left, right, press, openCalendar: () => press(center) };
   // Not on the pages further in: it would sit on their titles.
   const focusedRoute = state.routes[state.index] as { state?: { index?: number } } | undefined;
   const onFirstPage = (focusedRoute?.state?.index ?? 0) === 0;
 
   return (
     <>
-      {focused !== 'right' && onFirstPage ? <WorkoutPill bottom={barBottom(safeBottom) + HEIGHT + WORKOUT_BAR_GAP} /> : null}
+      {focused !== 'right' && onFirstPage ? <WorkoutPill bottom={barBottom(safeBottom) + HEIGHT - WORKOUT_BAR_OVERLAP} width={width} /> : null}
       <View pointerEvents="box-none" style={[styles.root, { bottom: barBottom(safeBottom) }]}>
         {NotchedTabBarView ? <SwiftUIBar {...bar} /> : <ReactBar {...bar} />}
       </View>

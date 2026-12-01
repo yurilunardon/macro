@@ -35,3 +35,27 @@ export const NOTCHED_TAB_BAR_HEIGHT = 62 + NOTCHED_TAB_BAR_BUTTON / 2 - 4;
 export const NotchedTabBarView: ComponentType<NotchedTabBarProps> | null = requireOptionalNativeModule('NotchedTabBar')
   ? requireNativeView<NotchedTabBarProps>('NotchedTabBar', 'NotchedTabBarView')
   : null;
+
+export type NotchedPillProps = ViewProps & {
+  /** How far the pill's bottom edge goes below the top of the tab bar's view. */
+  overlap: number;
+};
+
+/**
+ * The glass of the workout bar, with the cradle in its bottom edge. Null where the native code is
+ * missing (the web, builds before 1.8.17): the bar then draws the same shape in SVG.
+ */
+let pill: ComponentType<NotchedPillProps> | null = null;
+try {
+  // A build without the view only warns when it is asked for, then fails to draw it: ask first.
+  const expo = (globalThis as { expo?: { getViewConfig?: (module: string, view?: string) => unknown } }).expo;
+  const present = requireOptionalNativeModule('NotchedTabBar') !== null && Boolean(expo?.getViewConfig?.('NotchedTabBar', 'NotchedPillView'));
+  pill = present ? requireNativeView<NotchedPillProps>('NotchedTabBar', 'NotchedPillView') : null;
+} catch {
+  pill = null;
+}
+export const NotchedPillView = pill;
+
+/** The cradle's radius and its rounded shoulders, as in NotchedTabBarModule.swift's Metrics. */
+export const NOTCHED_CRADLE_RADIUS = NOTCHED_TAB_BAR_BUTTON / 2 + 6;
+export const NOTCHED_SHOULDER = 10;
