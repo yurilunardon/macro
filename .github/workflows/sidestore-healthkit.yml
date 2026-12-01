@@ -1,0 +1,68 @@
+# SideStore, as published by SideStore, plus sidestore/patch_healthkit.py: it asks Apple for the
+# HealthKit capability when it signs an app, so Fuel can read Apple Health. Built when the patch or
+# this file change, or by hand from the Actions tab; published as a pre-release that never becomes
+# "latest" (releases/latest stays Fuel's IPA).
+name: SideStore with HealthKit
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: SideStore tag or branch
+        default: 0.7.0-alpha
+  push:
+    paths:
+      - sidestore/**
+      - .github/workflows/sidestore-healthkit.yml
+
+permissions:
+  contents: write
+
+env:
+  SIDESTORE_REF: ${{ inputs.ref || '0.7.0-alpha' }}
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: fuel
+
+      - uses: actions/checkout@v4
+        with:
+          repository: SideStore/SideStore
+          ref: ${{ env.SIDESTORE_REF }}
+          submodules: recursive
+          path: ss
+
+      - run: brew install ldid xcbeautify
+
+      - uses: maxim-lobanov/setup-xcode@v1.6.0
+        with:
+          xcode-version: "26.2"
+
+      - name: Patch SideSign
+        working-directory: ss
+        run: |
+          python3 ../fuel/sidestore/patch_healthkit.py
+          git -C Dependencies/SideSign diff
+
+      - name: Build
+        working-directory: ss
+        run: python3 scripts/ci/workflow.py build
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: fuel
+        run: |
+          TAG="sidestore-healthkit-${SIDESTORE_REF}"
+          cp ../ss/SideStore.ipa ../SideStore-HealthKit.ipa
+          NOTES="SideStore ${SIDESTORE_REF} (github.com/SideStore/SideStore) with sidestore/patch_healthkit.py applied, built at ${GITHUB_SHA::7}. Source: this repository and SideStore's, AGPL-3.0."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" ../SideStore-HealthKit.ipa --clobber
+          else
+            gh release create "$TAG" ../SideStore-HealthKit.ipa --target "$GITHUB_SHA" --title "SideStore ${SIDESTORE_REF} + HealthKit" --notes "$NOTES" --prerelease --latest=false
+          fi
