@@ -198,24 +198,6 @@ export default function AddScreen() {
         </>
       ) : (
         <>
-          {coachKey && mode !== 'favorite' && local.data && (looksLikeSeveral(trimmed) || local.data.length === 0) ? (
-            <ListGroup>
-              <Pressable
-                onPress={() => router.push({ pathname: '/add/words', params: { ...params, text: trimmed } })}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.coachRow, pressed && { backgroundColor: theme.cardPressed }]}>
-                <Icon name="sparkles" size={20} tone="accent" />
-                <View style={styles.flex}>
-                  <AppText tone="accent" weight="600">
-                    {mode === 'ingredient' ? 'Leggi con il coach' : 'Componi con il coach'}
-                  </AppText>
-                  <AppText variant="footnote" tone="textSecondary" numberOfLines={1}>
-                    {`«${trimmed}»`}
-                  </AppText>
-                </View>
-              </Pressable>
-            </ListGroup>
-          ) : null}
           {local.data && local.data.length > 0 ? (
             <>
               <SectionTitle>Sul telefono</SectionTitle>
@@ -275,6 +257,28 @@ export default function AddScreen() {
               </Pressable>
             </View>
           )}
+          {/* Last, always in the same place: as the results come in, nothing above them moves. */}
+          {coachKey && mode !== 'favorite' && trimmed.length >= 2 ? (
+            <>
+            <SectionTitle>Con il coach</SectionTitle>
+            <ListGroup>
+              <Pressable
+                onPress={() => router.push({ pathname: '/add/words', params: { ...params, text: trimmed } })}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.coachRow, pressed && { backgroundColor: theme.cardPressed }]}>
+                <Icon name="sparkles" size={20} tone="accent" />
+                <View style={styles.flex}>
+                  <AppText tone="accent" weight="600">
+                    {looksLikeSeveral(trimmed) ? (mode === 'ingredient' ? 'Leggi gli ingredienti con il coach' : 'Componi il pasto con il coach') : mode === 'ingredient' ? 'Leggi con il coach' : 'Chiedi al coach i valori'}
+                  </AppText>
+                  <AppText variant="footnote" tone="textSecondary" numberOfLines={1}>
+                    {`«${trimmed}»`}
+                  </AppText>
+                </View>
+              </Pressable>
+            </ListGroup>
+            </>
+          ) : null}
         </>
       )}
     </ScreenScroll>

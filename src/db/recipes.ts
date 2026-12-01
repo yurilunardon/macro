@@ -25,6 +25,7 @@ function ingredientFromRow(row: RecipeIngredientRow): RecipeIngredient {
     brand: row.brand,
     unit: row.unit === 'ml' ? 'ml' : 'g',
     quantity: row.quantity,
+    cookFactor: row.cook_factor ?? null,
     per100: {
       kcal: row.kcal,
       protein: row.protein,
@@ -133,9 +134,9 @@ export async function saveRecipe(db: SQLiteDatabase, input: RecipeInput): Promis
     }
 
     const statement = await tx.prepareAsync(
-      `INSERT INTO recipe_ingredients (recipe_id, position, food_id, name, brand, unit, quantity,
+      `INSERT INTO recipe_ingredients (recipe_id, position, food_id, name, brand, unit, quantity, cook_factor,
          kcal, protein, carbs, fat, sugars, fiber, sat_fat, salt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     try {
       for (const [position, ing] of input.ingredients.entries()) {
@@ -147,6 +148,7 @@ export async function saveRecipe(db: SQLiteDatabase, input: RecipeInput): Promis
           ing.brand,
           ing.unit,
           ing.quantity,
+          ing.cookFactor ?? null,
           ...nutrientParams(ing.per100),
         ]);
       }
@@ -156,6 +158,29 @@ export async function saveRecipe(db: SQLiteDatabase, input: RecipeInput): Promis
   });
   notifyChange('food');
   return id as number;
+}
+
+/**
+ * Recipes with no cooked weight hold values from the old estimate, which missed foods such as
+ * bigoli: they are worked out again with the cooking of each ingredient. Diary entries keep theirs.
+ */
+export async function refreshRecipeEstimates(db: SQLiteDatabase): Promise<void> {
+  const recipes = await db.getAllAsync<RecipeRow>('SELECT * FROM recipes WHERE cooked_weight IS NULL');
+  for (const recipe of recipes) {
+    const rows = await db.getAllAsync<RecipeIngredientRow>(
+      'SELECT * FROM recipe_ingredients WHERE recipe_id = ? ORDER BY position, id',
+      recipe.food_id,
+    );
+    const result = computeRecipe(rows.map(ingredientFromRow), null, recipe.servings);
+    if (!result) continue;
+    await db.runAsync(
+      `UPDATE foods SET kcal = ?, protein = ?, carbs = ?, fat = ?, sugars = ?, fiber = ?, sat_fat = ?, salt = ?,
+         serving_size = ? WHERE id = ? AND source = 'recipe'`,
+      ...nutrientParams(result.per100),
+      result.servingSize,
+      recipe.food_id,
+    );
+  }
 }
 
 /** Deletes a recipe and its ingredients. Diary entries keep their own values. */

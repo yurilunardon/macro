@@ -29,7 +29,7 @@ import { AppText } from './app-text';
 import { Card, ListGroup } from './card';
 import type { DayPageProps as PagerProps } from './day-pager';
 import { Icon } from './icon';
-import { openCoach, ReadyQuestion } from './coach-cards';
+import { openCoach } from './coach-cards';
 import { MenuButton } from './menu-button';
 import { SMOOTH_MS } from './motion';
 import { MacroBars } from './nutrient-grid';
@@ -320,17 +320,6 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
           ) : null}
         </View>
 
-        {/* Today, from the afternoon: one question for the coach when the numbers ask for it. */}
-        {interactive && date === today ? (
-          <View style={styles.ready}>
-            <ReadyQuestion
-              eaten={totals}
-              target={data.plan.isDefault ? null : (targets ?? null)}
-              summary={targets ? `Oggi ${Math.round(totals.kcal)} kcal su ${Math.round(targets.kcal)}, proteine ${Math.round(totals.protein)} g su ${Math.round(targets.protein)}` : ''}
-            />
-          </View>
-        ) : null}
-
         {/*
           Each meal is one block, as in MyFitnessPal and FoodNoms: its name and calories at the
           top, the foods, and "Aggiungi alimento" at the bottom, so what is added plainly goes to
@@ -577,7 +566,6 @@ function Kcal({ value }: { value: number }) {
 }
 
 const styles = StyleSheet.create({
-  ready: { marginBottom: Spacing.md },
   flex: { flex: 1 },
   loading: { minHeight: 700 },
   pressed: { opacity: 0.6 },

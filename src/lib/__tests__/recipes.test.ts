@@ -88,7 +88,7 @@ describe('computeRecipe with the cooking', () => {
     expect(r.rawWeight).toBe(1500);
     expect(r.weight).toBeCloseTo(1100 + 225 + 700);
     expect(r.estimated).toBe(true);
-    expect(r.cooking).toEqual(['pasta ×2,2', 'carne ×0,75']);
+    expect(r.cooking).toEqual(['pasta secca ×2,2', 'carne ×0,75']);
   });
 
   it('trusts the scale over the estimate', () => {
@@ -116,5 +116,54 @@ describe('parseRecipeFields', () => {
     const { values, invalid } = parseRecipeFields({ name: '', cookedWeight: '-1', servings: 'tre' }, 0);
     expect(values).toBeNull();
     expect([...invalid].sort()).toEqual(['cookedWeight', 'ingredients', 'name', 'servings']);
+  });
+});
+
+describe('the pot of bigoli and duck ragù', () => {
+  const bigoli = { name: 'Bigoli', quantity: 500, per100: n(359, 12.5, 71, 1.5) };
+  const ragu = { name: "Ragù d'anatra", quantity: 200, per100: n(160, 9, 4, 12) };
+
+  it('knows bigoli are pasta, by name', () => {
+    expect(cookingOf('Bigoli')?.factor).toBe(2.2);
+    expect(cookingOf('Pici toscani')?.factor).toBe(2.2);
+    expect(cookingOf('Strozzapreti')?.factor).toBe(2.2);
+  });
+
+  it('gives the portion on the plate its share of the cooked pot', () => {
+    const r = computeRecipe([bigoli, ragu], null, null)!;
+    expect(r.weight).toBeCloseTo(1100 + 200);
+    // 430 g on the plate: about a third of the pot, not 430 of the 700 raw grams.
+    const plate = (r.per100.kcal * 430) / 100;
+    expect(plate).toBeGreaterThan(650);
+    expect(plate).toBeLessThan(700);
+  });
+
+  it('takes water from a dry starch with an unknown name, by its values', () => {
+    const r = computeRecipe([{ ...bigoli, name: 'Specialità del Veneto' }, ragu], null, null)!;
+    expect(r.ingredients[0]).toMatchObject({ factor: 2.2, source: 'values' });
+    expect(r.ingredients[1]).toMatchObject({ factor: 1, source: 'none' });
+    expect(r.weight).toBeCloseTo(1300);
+  });
+
+  it('does not boil flour, biscuits or cereals', () => {
+    const r = computeRecipe(
+      [
+        { name: 'Farina 00', quantity: 200, per100: n(340, 11, 72, 1) },
+        { name: 'Biscotti secchi', quantity: 100, per100: n(400, 7, 75, 6) },
+      ],
+      null,
+      null,
+    )!;
+    expect(r.weight).toBe(300);
+  });
+
+  it('uses the cooking chosen by hand, or weighed', () => {
+    const chosen = computeRecipe([{ ...bigoli, cookFactor: 1.6 }, ragu], null, null)!;
+    expect(chosen.ingredients[0]).toMatchObject({ source: 'chosen', label: 'pasta fresca', cooked: 800 });
+    const weighed = computeRecipe([{ ...bigoli, cookFactor: 1150 / 500 }, ragu], null, null)!;
+    expect(weighed.ingredients[0]).toMatchObject({ source: 'weighed', cooked: 1150 });
+    expect(weighed.weight).toBeCloseTo(1350);
+    const unchanged = computeRecipe([{ ...bigoli, cookFactor: 1 }, ragu], null, null)!;
+    expect(unchanged.weight).toBe(700);
   });
 });

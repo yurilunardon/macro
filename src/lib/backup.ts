@@ -87,6 +87,7 @@ export type RecipeIngredientRow = NutrientColumns & {
   brand: string | null;
   unit: string;
   quantity: number;
+  cook_factor: number | null;
 };
 
 export type SavedMealRow = { id: number; name: string; created_at: string };
@@ -344,6 +345,7 @@ const RECIPE_INGREDIENT_COLUMNS: Record<keyof RecipeIngredientRow, Check> = {
   brand: 'string?',
   unit: 'string',
   quantity: 'number',
+  cook_factor: 'number?',
   ...NUTRIENT_COLUMNS,
 };
 

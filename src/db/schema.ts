@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { seedActivityTypes } from './calendar';
 import { refreshSearchText } from './foods';
+import { refreshRecipeEstimates } from './recipes';
 import { seedExercises } from './exercises';
 import { seedGenericFoods } from './generic';
 
@@ -359,6 +360,10 @@ export const MIGRATIONS: readonly Migration[] = [
   ALTER TABLE activities ADD COLUMN map_url TEXT;
   CREATE UNIQUE INDEX activities_source_uid ON activities (source_uid) WHERE source_uid IS NOT NULL;
   `,
+  // 14: how an ingredient cooks, chosen by hand or weighed (cooked grams per raw gram); none is the guess.
+  `ALTER TABLE recipe_ingredients ADD COLUMN cook_factor REAL;`,
+  // 15: recipes estimated before bigoli and other pasta were known, worked out again.
+  refreshRecipeEstimates,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -61,6 +61,13 @@ export const recipeDraft = {
       ingredients: draft.ingredients.map((ing, i) => (i === index ? { ...ing, quantity } : ing)),
     });
   },
+  /** Cooked grams per raw gram, by hand; null goes back to the guess. */
+  setCooking(index: number, cookFactor: number | null): void {
+    update({
+      ...draft,
+      ingredients: draft.ingredients.map((ing, i) => (i === index ? { ...ing, cookFactor } : ing)),
+    });
+  },
   removeIngredient(index: number): void {
     update({ ...draft, ingredients: draft.ingredients.filter((_, i) => i !== index) });
   },

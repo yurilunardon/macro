@@ -8,7 +8,7 @@ import { Button } from '@/components/button';
 import { ActionRow, Card, ListGroup, SectionFooter, SectionTitle } from '@/components/card';
 import { FieldRow } from '@/components/form';
 import { MacroInline } from '@/components/nutrition';
-import { confirmDestructive, promptNumber } from '@/components/prompt';
+import { choose, confirmDestructive, promptNumber } from '@/components/prompt';
 import { ScreenScroll } from '@/components/screen';
 import { SwipeToDelete } from '@/components/swipe-to-delete';
 import { Spacing } from '@/constants/theme';
@@ -17,7 +17,7 @@ import { recipeDraft, useRecipeDraft } from '@/hooks/use-recipe-draft';
 import { useTheme } from '@/hooks/use-theme';
 import { formatKcal, formatNumber, numberToInput, parseDecimal } from '@/lib/format';
 import { scaleNutrients, type Nutrients } from '@/lib/nutrition';
-import { computeRecipe, parseRecipeFields } from '@/lib/recipes';
+import { computeRecipe, COOKINGS, parseRecipeFields, type IngredientCooking } from '@/lib/recipes';
 import { haptics } from '@/services/haptics';
 import { deleteWithUndo } from '@/services/undo';
 
@@ -78,17 +78,69 @@ function RecipeEditor() {
     servings !== null && servings > 0 ? servings : null,
   );
   const bad = (key: 'name' | 'cookedWeight' | 'servings') => showErrors && invalid.has(key);
+  const weighedWhole = cooked !== null && cooked > 0;
 
   const editQuantity = (index: number) => {
     const ing = draft.ingredients[index];
     promptNumber({
       title: ing.name,
-      message: `Quantità in ${ing.unit}.`,
+      message: `Quantità in ${ing.unit}, da crudo.`,
       defaultValue: numberToInput(ing.quantity),
       min: 0.1,
       max: 20_000,
       onSubmit: (quantity) => recipeDraft.setQuantity(index, quantity),
     });
+  };
+
+  /** Grams of the ingredient alone once cooked, e.g. the pasta drained: the best number after the whole pot's. */
+  const weighCooked = (index: number) => {
+    const ing = draft.ingredients[index];
+    const now = result?.ingredients[index];
+    promptNumber({
+      title: `${ing.name} cotto`,
+      message: `Quanto pesa da solo dopo la cottura, ad esempio la pasta scolata. Crudo era ${formatNumber(ing.quantity, 0)} g.`,
+      defaultValue: now?.source === 'weighed' ? numberToInput(Math.round(now.cooked), 0) : '',
+      min: 1,
+      max: 50_000,
+      onSubmit: (grams) => recipeDraft.setCooking(index, grams / ing.quantity),
+    });
+  };
+
+  const pickCooking = async (index: number) => {
+    const ing = draft.ingredients[index];
+    const chosen = ing.cookFactor ?? null;
+    const actions = COOKINGS.map((c) => ({
+      label: `${chosen !== null && Math.abs(chosen - c.factor) < 0.001 ? '✓ ' : ''}${capitalize(c.label)}${c.factor === 1 ? '' : ` ×${formatNumber(c.factor, 2)}`}`,
+    }));
+    const withAuto = chosen !== null;
+    const picked = await choose({
+      title: `Come cuoce: ${ing.name}`,
+      message: 'Quanti grammi diventa ogni grammo crudo. Pasta e riso prendono acqua, carne e pesce la perdono.',
+      actions: withAuto ? [...actions, { label: 'Come stimato dall’app' }] : actions,
+    });
+    if (picked === null) return;
+    if (picked === COOKINGS.length) recipeDraft.setCooking(index, null);
+    else recipeDraft.setCooking(index, COOKINGS[picked].factor);
+  };
+
+  const openIngredient = async (index: number) => {
+    const ing = draft.ingredients[index];
+    const now = result?.ingredients[index];
+    // A pot weighed whole needs nothing about each ingredient's cooking.
+    const perIngredient = ing.unit === 'g' && !weighedWhole;
+    const picked = await choose({
+      title: ing.name,
+      message: now && perIngredient ? cookingSentence(ing.quantity, now) : undefined,
+      actions: perIngredient
+        ? [{ label: 'Cambia quantità' }, { label: 'Come cuoce' }, { label: 'Pesato da cotto…' }, { label: 'Elimina dalla ricetta', destructive: true }]
+        : [{ label: 'Cambia quantità' }, { label: 'Elimina dalla ricetta', destructive: true }],
+    });
+    if (picked === null) return;
+    const action = perIngredient ? picked : [0, 3][picked];
+    if (action === 0) editQuantity(index);
+    else if (action === 1) void pickCooking(index);
+    else if (action === 2) weighCooked(index);
+    else recipeDraft.removeIngredient(index);
   };
 
   const save = async () => {
@@ -146,9 +198,11 @@ function RecipeEditor() {
         />
       </ListGroup>
       <SectionFooter>
-        {result?.estimated
-          ? `Stimato dalla cottura: ${result.cooking.join(', ')}, il resto com’è. Crudi sono ${formatNumber(Math.round(result.rawWeight), 0)} g. Se lo pesi, scrivilo.`
-          : 'Peso di tutto il piatto cotto. Se non lo sai, si stima da come cuociono gli ingredienti.'}
+        {weighedWhole
+          ? 'Il peso della pentola dice tutto: la cottura di ogni ingrediente non serve.'
+          : result
+            ? `${result.estimated ? `Stimato da come cuoce ogni ingrediente, ${formatNumber(Math.round(result.rawWeight), 0)} g da crudo.` : 'Nessun ingrediente cambia peso cuocendo.'} Se pesi tutta la pentola, scrivilo qui: è il numero più preciso.`
+            : 'Peso di tutto il piatto cotto. Se non lo sai, si stima da come cuoce ogni ingrediente.'}
       </SectionFooter>
 
       <SectionTitle>Ingredienti</SectionTitle>
@@ -157,9 +211,10 @@ function RecipeEditor() {
           <SwipeToDelete key={ing.uid} onDelete={() => recipeDraft.removeIngredient(index)}>
             <IngredientRow
               name={ing.name}
-              detail={[`${formatNumber(ing.quantity, 1)} ${ing.unit}`, ing.brand].filter(Boolean).join(' · ')}
+              quantity={`${formatNumber(ing.quantity, 1)} ${ing.unit}`}
+              cooking={ing.unit === 'g' && !weighedWhole ? result?.ingredients[index] : undefined}
               totals={scaleNutrients(ing.per100, ing.quantity)}
-              onPress={() => editQuantity(index)}
+              onPress={() => void openIngredient(index)}
               onLongPress={async () => {
                 if (await confirmDestructive({ title: ing.name, action: 'Elimina dalla ricetta' })) recipeDraft.removeIngredient(index);
               }}
@@ -178,7 +233,7 @@ function RecipeEditor() {
       </ListGroup>
       <SectionFooter>
         {draft.ingredients.length > 0
-          ? 'Tocca un ingrediente per cambiare la quantità.'
+          ? 'Tocca un ingrediente per la quantità e per come cuoce. In arancione quello che l’app ha dedotto dai valori: controlla.'
           : 'Aggiungi gli ingredienti con il loro peso crudo.'}
       </SectionFooter>
       {showErrors && invalid.has('ingredients') ? (
@@ -214,36 +269,64 @@ function RecipeEditor() {
 
 function IngredientRow({
   name,
-  detail,
+  quantity,
+  cooking,
   totals,
   onPress,
   onLongPress,
 }: {
   name: string;
-  detail: string;
+  quantity: string;
+  /** How it comes out of the pot; none when the whole pot is weighed or it is in ml. */
+  cooking?: IngredientCooking;
   totals: Nutrients;
   onPress: () => void;
   onLongPress: () => void;
 }) {
   const theme = useTheme();
+  const changes = cooking && cooking.factor !== 1;
+  const detail = !cooking
+    ? quantity
+    : changes
+      ? `${quantity} crudi → ${cooking.source === 'weighed' ? '' : '≈ '}${formatNumber(Math.round(cooking.cooked), 0)} g ${cooking.source === 'weighed' ? 'pesati' : 'cotti'}`
+      : `${quantity} · non cambia cuocendo`;
+  const why = cooking && changes && cooking.source !== 'weighed' ? `${cooking.label} ×${formatNumber(cooking.factor, 2)}` : null;
   return (
     <Pressable
       onPress={onPress}
       onLongPress={onLongPress}
       accessibilityRole="button"
-      accessibilityHint="Tocca per cambiare la quantità, tieni premuto per eliminarlo"
+      accessibilityHint="Tocca per quantità e cottura, tieni premuto per eliminarlo"
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.cardPressed }]}>
       <View style={styles.flex}>
         <AppText numberOfLines={1}>{name}</AppText>
         <AppText variant="footnote" tone="textSecondary" numberOfLines={1}>
           {detail}
         </AppText>
+        {why ? (
+          <AppText variant="footnote" tone={cooking?.source === 'values' ? 'warning' : 'textSecondary'} numberOfLines={1}>
+            {cooking?.source === 'values' ? `Sembra un secco che prende acqua ×${formatNumber(cooking.factor, 2)}` : capitalize(why)}
+          </AppText>
+        ) : null}
       </View>
       <AppText variant="callout" weight="600" numeric>
         {formatKcal(totals.kcal)}
       </AppText>
     </Pressable>
   );
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** "500 g crudi diventano ≈ 1.100 g: pasta secca ×2,2." */
+function cookingSentence(raw: number, c: IngredientCooking): string {
+  const rawText = `${formatNumber(raw, 0)} g crudi`;
+  if (c.factor === 1) return `${rawText}: non cambia peso cuocendo.`;
+  if (c.source === 'weighed') return `${rawText}, ${formatNumber(Math.round(c.cooked), 0)} g pesati da cotto.`;
+  const from = c.source === 'values' ? ' (dedotto dai valori: è un secco come la pasta)' : c.source === 'chosen' ? ' (scelto da te)' : '';
+  return `${rawText} diventano ≈ ${formatNumber(Math.round(c.cooked), 0)} g: ${c.label} ×${formatNumber(c.factor, 2)}${from}.`;
 }
 
 function SummaryLine({ label, detail, totals }: { label: string; detail?: string; totals: Nutrients }) {

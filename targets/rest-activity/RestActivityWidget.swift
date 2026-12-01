@@ -53,7 +53,7 @@ struct RestLiveActivity: Widget {
               .foregroundStyle(.secondary)
               .lineLimit(1)
             if !over {
-              RestButtons(height: 36)
+              RestButtons(height: 30)
             }
           }
           .padding(.horizontal, 4)
@@ -81,36 +81,39 @@ private struct LockScreenRest: View {
   let title: String
   let over: Bool
 
+  // The Lock Screen gives an activity 160 points at most and cuts the rest: the time, the bar and
+  // the buttons stay well inside it (about 140), with the same margin all around.
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .firstTextBaseline) {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 0) {
           Text(over ? "RECUPERO FINITO" : "RECUPERO")
-            .font(.caption.weight(.semibold))
+            .font(.caption2.weight(.semibold))
             .foregroundStyle(.secondary)
           Countdown(state: state, over: over)
-            .font(.system(size: 44, weight: .bold, design: .rounded))
+            .font(.system(size: 36, weight: .bold, design: .rounded))
             .foregroundStyle(accent)
         }
         Spacer(minLength: 12)
         VStack(alignment: .trailing, spacing: 2) {
           Text(title)
-            .font(.headline)
-            .lineLimit(2)
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
             .multilineTextAlignment(.trailing)
           Text(state.label)
-            .font(.subheadline)
+            .font(.footnote)
             .foregroundStyle(.secondary)
-            .lineLimit(2)
+            .lineLimit(1)
             .multilineTextAlignment(.trailing)
         }
       }
       RestBar(state: state, over: over)
       if !over {
-        RestButtons(height: 40)
+        RestButtons(height: 34)
       }
     }
-    .padding(16)
+    .padding(.horizontal, 16)
+    .padding(.vertical, 14)
   }
 }
 
@@ -151,30 +154,40 @@ private struct RestBar: View {
 }
 
 /// −15 s, +15 s and Salta, working with the phone locked: their intents run in the app, which moves
-/// the rest and its alarm (see _shared/RestShared.swift).
+/// the rest and its alarm (see _shared/RestShared.swift). Drawn by hand at a fixed height: the system
+/// style adds its own padding, which pushed them past the bottom edge.
 private struct RestButtons: View {
   let height: CGFloat
 
   var body: some View {
     HStack(spacing: 8) {
       Button(intent: RestAdjustIntent(seconds: -15)) {
-        Text("−15 s").frame(maxWidth: .infinity, minHeight: height)
+        Pill(text: "−15 s", fill: Color.white.opacity(0.18), ink: .white, height: height)
       }
-      .tint(Color.white.opacity(0.18))
-      .foregroundStyle(.white)
       Button(intent: RestAdjustIntent(seconds: 15)) {
-        Text("+15 s").frame(maxWidth: .infinity, minHeight: height)
+        Pill(text: "+15 s", fill: Color.white.opacity(0.18), ink: .white, height: height)
       }
-      .tint(Color.white.opacity(0.18))
-      .foregroundStyle(.white)
       Button(intent: RestSkipIntent()) {
-        Text("Salta").frame(maxWidth: .infinity, minHeight: height)
+        Pill(text: "Salta", fill: accent, ink: .black, height: height)
       }
-      .tint(accent)
-      .foregroundStyle(.black)
     }
-    .font(.subheadline.weight(.semibold).monospacedDigit())
-    .buttonStyle(.borderedProminent)
-    .buttonBorderShape(.capsule)
+    .buttonStyle(.plain)
+  }
+}
+
+private struct Pill: View {
+  let text: String
+  let fill: Color
+  let ink: Color
+  let height: CGFloat
+
+  var body: some View {
+    Text(text)
+      .font(.subheadline.weight(.semibold).monospacedDigit())
+      .foregroundStyle(ink)
+      .frame(maxWidth: .infinity)
+      .frame(height: height)
+      .background(fill, in: Capsule())
+      .contentShape(Capsule())
   }
 }

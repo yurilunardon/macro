@@ -6,6 +6,7 @@ import { PROGRAM_TEMPLATES } from '@/lib/templates';
 import { setTrainingSettings } from './days';
 import { addEntry } from './entries';
 import { getFood } from './foods';
+import { saveRecipe } from './recipes';
 import { setWeight } from './body';
 import { addActivity, addPlan, getActivityTypes, setPlanDay } from './calendar';
 import { createProgramFromTemplate, getPrograms } from './programs';
@@ -41,6 +42,20 @@ export async function seedSampleData(db: SQLiteDatabase): Promise<void> {
     }
   }
   for (let i = 0; i < 30; i += 3) await setWeight(db, addDays(today, -i), 81 - i * 0.05 + (i % 2) * 0.3);
+
+  // A pot as the user made it: bigoli from a barcode and a jar of duck ragù, weighed raw.
+  const nut = (kcal: number, protein: number, carbs: number, fat: number) => ({ kcal, protein, carbs, fat, sugars: null, fiber: null, satFat: null, salt: null });
+  await saveRecipe(db, {
+    id: null,
+    name: 'Bigoli al ragù d’anatra',
+    cookedWeight: null,
+    servings: null,
+    ingredients: [
+      { foodId: null, name: 'Bigoli', brand: 'Pastificio', unit: 'g', quantity: 500, per100: nut(359, 12.5, 71, 1.5) },
+      { foodId: null, name: 'Ragù d’anatra', brand: null, unit: 'g', quantity: 200, per100: nut(160, 9, 4, 12) },
+      { foodId: null, name: 'Specialità al grano duro', brand: null, unit: 'g', quantity: 100, per100: nut(355, 12, 72, 1.5) },
+    ],
+  });
 
   await createProgramFromTemplate(db, PROGRAM_TEMPLATES[0]);
   const push = (await getPrograms(db))[0].days[0];

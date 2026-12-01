@@ -3,19 +3,20 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
-import { CoachWorkoutComment } from '@/components/coach-cards';
+import { openCoach } from '@/components/coach-cards';
 import { confirmDestructive } from '@/components/prompt';
 import { ScreenScroll } from '@/components/screen';
 import { WorkoutRecap } from '@/components/workout-recap';
 import { useLiveQuery } from '@/db/live';
-import { useToday } from '@/hooks/use-today';
+import { useCoachKey } from '@/services/coach';
 import { deleteWorkout, getPreviousOfSameDay, getRecords, getWorkout, renameWorkout } from '@/db/workouts';
 
 /** A finished workout, opened again: the same recap as at its end. */
 export default function SessionScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
-  const today = useToday();
+  const { key } = useCoachKey();
+  const hasKey = Boolean(key);
   const params = useLocalSearchParams<{ id?: string }>();
   const id = Number(params.id);
   const { data } = useLiveQuery(`session:${id}`, async (database) => {
@@ -54,11 +55,28 @@ export default function SessionScreen() {
     <ScreenScroll>
       <Stack.Screen options={{ title: '' }} />
       <Stack.Toolbar placement="right">
-        {/* The only action here: no need for a menu to hold it. */}
+        {/* The coach only from here, when asked: nothing of it on the page. */}
+        {hasKey ? (
+          <Stack.Toolbar.Menu icon="sparkles" accessibilityLabel="Coach">
+            <Stack.Toolbar.MenuAction
+              icon="sparkles"
+              onPress={() =>
+                openCoach(router, {
+                  about: 'Questo allenamento',
+                  workout: workout.id,
+                  question: 'Com’è andato questo allenamento rispetto alle volte prima, e cosa cambio la prossima volta?',
+                })
+              }>
+              Analizza l’allenamento
+            </Stack.Toolbar.MenuAction>
+            <Stack.Toolbar.MenuAction icon="bubble.left" onPress={() => openCoach(router, { about: 'Questo allenamento', workout: workout.id })}>
+              Chiedi al coach
+            </Stack.Toolbar.MenuAction>
+          </Stack.Toolbar.Menu>
+        ) : null}
         <Stack.Toolbar.Button icon="trash" accessibilityLabel="Elimina allenamento" onPress={() => void remove()} />
       </Stack.Toolbar>
       <WorkoutRecap workout={workout} records={records} previous={previous} onRename={(name) => void renameWorkout(db, workout.id, name)} />
-      <CoachWorkoutComment workoutId={workout.id} today={today} />
     </ScreenScroll>
   );
 }

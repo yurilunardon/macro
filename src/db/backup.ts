@@ -60,7 +60,7 @@ const NUTRIENT_COLUMNS = ['kcal', 'protein', 'carbs', 'fat', 'sugars', 'fiber', 
 const RECIPE_COLUMNS = ['food_id', 'cooked_weight', 'servings'] as const satisfies readonly (keyof RecipeRow)[];
 
 const RECIPE_INGREDIENT_COLUMNS = [
-  'id', 'recipe_id', 'position', 'food_id', 'name', 'brand', 'unit', 'quantity', ...NUTRIENT_COLUMNS,
+  'id', 'recipe_id', 'position', 'food_id', 'name', 'brand', 'unit', 'quantity', 'cook_factor', ...NUTRIENT_COLUMNS,
 ] as const satisfies readonly (keyof RecipeIngredientRow)[];
 
 const SAVED_MEAL_COLUMNS = ['id', 'name', 'created_at'] as const satisfies readonly (keyof SavedMealRow)[];
