@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/app-text';
-import { Radius, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { getDayPlan } from '@/db/days';
 import { getEntriesForDate } from '@/db/entries';
 import { useLiveQuery } from '@/db/live';
@@ -43,7 +43,7 @@ export default function DayCaloriesSheet() {
           Calorie di oggi
         </AppText>
         <AppText variant="subhead" tone="textSecondary">
-          {date === todayKey() ? 'Quanto puoi mangiare, e da dove viene' : formatLongDate(date)}
+          {date === todayKey() ? 'Oggi' : formatLongDate(date)}
         </AppText>
       </View>
 
@@ -65,20 +65,6 @@ export default function DayCaloriesSheet() {
         <Line title={left >= 0 ? 'Restano' : 'Oltre'} value={`${formatKcal(Math.abs(left))} kcal`} strong color={left >= 0 ? theme.accent : theme.warning} />
       </View>
 
-      <View style={[styles.note, { backgroundColor: theme.fill }]}>
-        <AppText variant="footnote" tone="textSecondary">
-          <AppText variant="footnote" weight="700">
-            Perché si aggiunge?{' '}
-          </AppText>
-          La base è quello che consumi in un giorno senza sport. Muovendoti bruci di più: quelle calorie le puoi mangiare restando in deficit. Ne contiamo una parte (il 70%, la metà coi pesi), perché i sensori tendono a esagerare.
-        </AppText>
-        <AppText variant="footnote" tone="textSecondary">
-          <AppText variant="footnote" weight="700">
-            I dati.{' '}
-          </AppText>
-          Dal Watch, attraverso Apple Salute, ogni volta che apri Fuel. Senza Watch è una stima dal Calendario: ore × kcal all’ora del tipo di attività. Arrivato il dato vero, la stima sparisce.
-        </AppText>
-      </View>
     </ScrollView>
   );
 }
@@ -133,5 +119,4 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2, borderTopWidth: StyleSheet.hairlineWidth },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   tag: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6 },
-  note: { padding: Spacing.md, borderRadius: Radius.md, borderCurve: 'continuous', gap: Spacing.sm },
 });

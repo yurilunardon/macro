@@ -175,22 +175,55 @@ export function sanitizeQuery(query: string): string {
     .trim();
 }
 
-/** Full-text search among products sold in Italy. Products without energy values are skipped. */
+/** How many products of a search get their values read: one request each. */
+const SEARCH_DETAILS = 10;
+
+/** The codes of the products matching the words, best first. */
+async function searchCodes(q: string, signal?: AbortSignal): Promise<string[]> {
+  const params = new URLSearchParams({ q, langs: 'it,en', page_size: '30', fields: 'code' });
+  const { body } = await getJson(`${SEARCH_URL}?${params.toString()}`, signal);
+  return ((body as { hits?: { code?: string }[] }).hits ?? []).flatMap((hit) => (hit.code ? [hit.code] : []));
+}
+
+/**
+ * Full-text search on Open Food Facts. Its search engine no longer gives the nutrition values (nor
+ * knows the countries' field): it gives the products, best first, and the values of the first ones
+ * are read one by one, as a scanned barcode. Every word first, as "lasagne rana"; with few found,
+ * any of the words, so "lasagne giovanni rana" finds the ones whose brand is only "Rana" too.
+ * Products without energy values are skipped.
+ */
 export async function searchProducts(query: string, signal?: AbortSignal): Promise<FoodDraft[]> {
   const terms = sanitizeQuery(query);
   if (terms === '') return [];
-  const params = new URLSearchParams({
-    q: `${terms} countries_tags:"en:italy"`,
-    langs: 'it',
-    page_size: '40',
-    fields: FIELDS,
-  });
-  const { body } = await getJson(`${SEARCH_URL}?${params.toString()}`, signal);
-  const hits = (body as { hits?: RawProduct[] }).hits ?? [];
+  const codes = await searchCodes(terms, signal);
+  const words = terms.split(' ');
+  if (codes.length < 8 && words.length > 1) {
+    for (const code of await searchCodes(words.join(' OR '), signal)) if (!codes.includes(code)) codes.push(code);
+  }
+  // A few at a time: all at once, Open Food Facts answers "too many requests". Once it does, what
+  // was read is enough.
+  const found: (FoodDraft | null)[] = [];
+  const queue = codes.slice(0, SEARCH_DETAILS);
+  let limited = false;
+  const worker = async () => {
+    for (let code = queue.shift(); code !== undefined && !limited; code = queue.shift()) {
+      try {
+        const { body } = await getJson(`${PRODUCT_URL}${code}.json?fields=${FIELDS}`, signal);
+        const data = body as { status?: number; product?: RawProduct };
+        found.push(data.status === 1 && data.product ? parseOffProduct({ ...data.product, code: data.product.code ?? code }) : null);
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        if (e instanceof OffNetworkError && /429/.test(e.message)) limited = true;
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  // Back in the search's order.
+  const rank = new Map(codes.map((code, index) => [code, index]));
+  found.sort((a, b) => (rank.get(a?.barcode ?? '') ?? 99) - (rank.get(b?.barcode ?? '') ?? 99));
   const foods: FoodDraft[] = [];
   const seen = new Set<string>();
-  for (const hit of hits) {
-    const food = parseOffProduct(hit);
+  for (const food of found) {
     if (!food || (food.barcode && seen.has(food.barcode))) continue;
     if (food.barcode) seen.add(food.barcode);
     foods.push(food);

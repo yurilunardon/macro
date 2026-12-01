@@ -76,6 +76,7 @@ export function wordsSystem(catalog: readonly CatalogFood[]): string {
     '- Se la quantità è scritta in grammi o ml usala, guessed false. Se è a parole («una bottiglia», «2 mozzarelle», «un filo d’olio», «q.b.») o manca, stimala con le porzioni tipiche italiane: guessed true e in why come l’hai stimata, al massimo cinque parole («una bottiglia», «2 da 125 g», «non detto»).',
     '- Un numero senza unità vicino a un ingrediente sono grammi («300 di macinato» = 300 g).',
     '- Sale, pepe, spezie, erbe e acqua di cottura non metterli.',
+    '- Un prodotto confezionato di una marca («lasagne Giovanni Rana», «yogurt greco Fage», «Pan di Stelle») tienilo intero, mai scomposto: se nel catalogo non c’è quel prodotto, foodId null, name con la marca («Lasagne alla bolognese Giovanni Rana»), i valori per 100 g della sua etichetta come li conosci, amount la confezione intera se si capisce che l’ha mangiata tutta, altrimenti una porzione.',
     '- In un PASTO, scomponi i piatti nei loro ingredienti principali solo se nel catalogo non c’è il piatto intero; dai le porzioni di un piatto normale. optional true per quello che potrebbe non esserci (lo zucchero nel caffè). In una RICETTA optional è sempre false.',
     '- title: il nome breve del piatto o del pasto, con la maiuscola («Pasta al forno», «Colazione al bar»).',
     '',

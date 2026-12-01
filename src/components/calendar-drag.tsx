@@ -22,7 +22,7 @@ import { haptics } from '@/services/haptics';
 
 import { AppText } from './app-text';
 import { blockTone } from './calendar-day';
-import { DAY_ROW, MONTH_ROWS_TOP, type MonthGeometry } from './month-grid';
+import { DAY_ROW, LETTERS, MONTH_ROWS_TOP, type MonthGeometry } from './month-grid';
 import { usePinnedBar } from './pinned-strip';
 import { toast } from './toast';
 
@@ -379,7 +379,7 @@ export function useCalendarDrag({
       const top = monthTop.get() - scrolled + MONTH_ROWS_TOP;
       const pinnedAt = pinnedRow.get();
       const rowAt = top + pinnedAt * DAY_ROW;
-      const held = Math.max(0, scrolled + bar.get() - (monthGridTop.get() + MONTH_ROWS_TOP + pinnedAt * DAY_ROW));
+      const held = Math.max(0, scrolled + bar.get() + LETTERS - (monthGridTop.get() + MONTH_ROWS_TOP + pinnedAt * DAY_ROW));
       const pinned = rowAt + held;
       let row = -1;
       if (y >= pinned && y < pinned + DAY_ROW) row = pinnedAt;

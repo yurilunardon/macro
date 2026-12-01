@@ -25,9 +25,12 @@ import { useTheme } from '@/hooks/use-theme';
 import { formatKcal, formatNumber, numberToInput } from '@/lib/format';
 import type { WordsKind } from '@/lib/food-words';
 import { mealLabel } from '@/lib/meals';
-import { coachFailure, useCoachKey } from '@/services/coach';
+import { CoachError, coachFailure, useCoachKey } from '@/services/coach';
 import { readWords, type ReadItem } from '@/services/food-words';
 import { haptics } from '@/services/haptics';
+
+/** Past this the reading is given up: better to try again than to wait for nothing. */
+const READ_LIMIT_MS = 90_000;
 
 type State =
   | { phase: 'write' }
@@ -51,18 +54,28 @@ function Words() {
   const [state, setState] = useState<State>(given ? { phase: 'reading' } : { phase: 'write' });
   const [adding, setAdding] = useState(false);
 
+  // Each reading has its number: one cancelled, or given up on, is not shown when it comes back late.
+  const reading = useRef(0);
   const read = (words: string) => {
     if (!words.trim()) return;
+    const run = ++reading.current;
     setState({ phase: 'reading' });
-    readWords(db, kind, words)
+    const late = new Promise<never>((_, reject) => setTimeout(() => reject(new CoachError('Gemini non ha risposto in tempo, riprova')), READ_LIMIT_MS));
+    Promise.race([readWords(db, kind, words), late])
       .then((result) => {
+        if (run !== reading.current) return;
         haptics.success();
         setState({ phase: 'review', title: result.title, items: result.items.map((i) => ({ ...i, on: !i.optional })) });
       })
       .catch((e: unknown) => {
+        if (run !== reading.current) return;
         haptics.error();
         setState({ phase: 'error', message: coachFailure(e) });
       });
+  };
+  const cancel = () => {
+    reading.current += 1;
+    setState({ phase: 'write' });
   };
 
   // A meal typed in the search is read at once.
@@ -84,6 +97,8 @@ function Words() {
         <AppText tone="textSecondary" align="center">
           {kind === 'recipe' ? 'Il coach sta leggendo la ricetta…' : 'Il coach sta componendo il pasto…'}
         </AppText>
+        <Waited />
+        <Button title="Annulla" variant="plain" onPress={cancel} />
       </View>
     );
   }
@@ -248,3 +263,18 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, minHeight: 56 },
   actions: { gap: Spacing.sm, marginTop: Spacing.lg },
 });
+
+/** The seconds gone, once they are enough to wonder: so a slow answer does not look stuck. */
+function Waited() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setSeconds((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  if (seconds < 8) return null;
+  return (
+    <AppText variant="footnote" tone="textTertiary" align="center" numeric>
+      {`Gemini ci sta mettendo un po’: ${seconds} s`}
+    </AppText>
+  );
+}

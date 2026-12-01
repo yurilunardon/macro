@@ -2,7 +2,7 @@ import { Link, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { Easing, FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { getDayPlan, setDayType } from '@/db/days';
@@ -44,9 +44,14 @@ const FADE_IN = FadeIn.duration(180);
 // A short eased resize, no spring: the meals below must not bounce up and down.
 const MEAL_LAYOUT = LinearTransition.duration(220).easing(Easing.out(Easing.cubic));
 const ENTRY_OUT = FadeOut.duration(150);
-/** A dose taken at another meal leaves its old place and shows up in the new one, a beat later. */
-const DOSE_OUT = FadeOut.duration(160);
-const DOSE_IN = FadeIn.duration(280).delay(140);
+/**
+ * A dose taken at another meal: ticked where it is first, then it leaves its old place as its meal
+ * closes the gap, and shows up in the new one once that has made room.
+ */
+const DOSE_OUT = FadeOut.duration(200);
+const DOSE_IN = FadeIn.duration(260).delay(200);
+/** How long the tick is seen where it was before the dose goes to the meal it was taken at. */
+const TICK_SEEN_MS = 420;
 /** "a pranzo": the meal in the middle of a sentence. */
 const AT_MEAL: Record<MealKey, string> = { breakfast: 'a colazione', lunch: 'a pranzo', dinner: 'a cena', snack: 'negli spuntini' };
 // What sits on the right of a meal's name when it fills or empties, fading where it is.
@@ -132,6 +137,15 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
     const moved = new Set((data?.doses ?? []).filter((d) => before.has(d.key) && before.get(d.key) !== mealForClock(d.at)).map((d) => d.key));
     setDoseMeals({ from: data, moved });
   }
+  // A tick shows at once, before the day is read again: what the tap set, as long as the stored
+  // dose is still the one it was tapped from. Once it has caught up the tick is forgotten.
+  const [ticks, setTicks] = useState<ReadonlyMap<string, { done: boolean; from: boolean }>>(new Map());
+  const caught = [...ticks.keys()].filter((key) => data?.doses.find((d) => d.key === key)?.done !== ticks.get(key)?.from);
+  if (data && caught.length > 0) {
+    const kept = new Map(ticks);
+    for (const key of caught) kept.delete(key);
+    setTicks(kept);
+  }
   // Read through a ref, so a new callback from the screen does not redraw the page.
   const readyRef = useRef(onReady);
   useEffect(() => {
@@ -154,6 +168,7 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
   const slowMs = draining ? CLEAR_MS : interactive ? SMOOTH_MS : undefined;
   // The dot of "Mangiate" in the card has the ring's colour at this point of the day.
   const eatenColor = useRingColor(shownTotals.kcal, data?.plan.targets.kcal ?? 0);
+  const [cardSize, setCardSize] = useState<{ width: number; height: number } | null>(null);
   const targets = data?.plan.targets;
   // From today things are copied to tomorrow (to plan ahead), from any other day to today.
   const copyTarget = date === today ? { date: addDays(today, 1), label: 'domani' } : { date: today, label: 'oggi' };
@@ -229,23 +244,40 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
 
   const toggleDose = async (dose: SupplementDose) => {
     haptics.selection();
+    const mark = (done: boolean) => setTicks((now) => new Map(now).set(dose.key, { done, from: dose.done }));
+    const take = (at: string) => setDoseTaken(db, dose.supplement.id, date, dose.index, true, at);
     if (dose.done) {
+      mark(false);
       await setDoseTaken(db, dose.supplement.id, date, dose.index, false, undefined);
       return;
     }
     const now = new Date();
     const planned = mealForClock(dose.planned);
     // Taken today at another meal than planned (round 23, option C): when, in two buttons. "Adesso"
-    // moves it to this meal; the planned time leaves it where it was.
+    // moves it to this meal, once its tick has been seen where it is; the planned time leaves it there.
     if (date === today && mealForTime(now) !== planned) {
       Alert.alert(`Presa adesso, ${AT_MEAL[mealForTime(now)]}?`, `In programma era ${AT_MEAL[planned]}, alle ${dose.planned}.`, [
-        { text: `Alle ${dose.planned}`, onPress: () => void setDoseTaken(db, dose.supplement.id, date, dose.index, true, isoAt(date, dose.planned)) },
-        { text: 'Adesso', isPreferred: true, onPress: () => void setDoseTaken(db, dose.supplement.id, date, dose.index, true, now.toISOString()) },
+        {
+          text: `Alle ${dose.planned}`,
+          onPress: () => {
+            mark(true);
+            void take(isoAt(date, dose.planned));
+          },
+        },
+        {
+          text: 'Adesso',
+          isPreferred: true,
+          onPress: async () => {
+            mark(true);
+            await wait(TICK_SEEN_MS);
+            await take(now.toISOString());
+          },
+        },
       ]);
       return;
     }
-    const at = date === today ? now.toISOString() : isoAt(date, dose.planned);
-    await setDoseTaken(db, dose.supplement.id, date, dose.index, true, at);
+    mark(true);
+    await take(date === today ? now.toISOString() : isoAt(date, dose.planned));
   };
 
   const copyEntryTo = async (entry: Entry) => {
@@ -344,17 +376,23 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
           // Round 24, option C: one card holding it all. The ring is in two parts, the quiet-day base
           // and, at its end, what moving added (pink); what was eaten fills it over both. Beside it
           // the three numbers, each with the dot of its colour; the macros inside the same card.
-          <View style={[styles.budgetCard, { backgroundColor: theme.card }]}>
-            <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
-              <Defs>
-                <LinearGradient id="budget" x1="0" y1="0" x2="1" y2="1">
-                  <Stop offset="0" stopColor={theme.accent} stopOpacity={0.1} />
-                  <Stop offset="0.5" stopColor={theme.card} stopOpacity={0} />
-                  <Stop offset="1" stopColor={activityColors.pink} stopOpacity={0.1} />
-                </LinearGradient>
-              </Defs>
-              <Rect width="100%" height="100%" fill="url(#budget)" />
-            </Svg>
+          <View style={[styles.budgetCard, { backgroundColor: theme.card }]} onLayout={(e) => {
+            const { width, height } = e.nativeEvent.layout;
+            if (width !== cardSize?.width || height !== cardSize?.height) setCardSize({ width, height });
+          }}>
+            {/* Tinted by the ring's colour from the top corner, drawn at the card's own size and corners. */}
+            {cardSize ? (
+              <Svg width={cardSize.width} height={cardSize.height} style={StyleSheet.absoluteFill} pointerEvents="none">
+                <Defs>
+                  <LinearGradient id={`budget-${date}`} x1="0" y1="0" x2="0.85" y2="1">
+                    <Stop offset="0" stopColor={eatenColor} stopOpacity={0.34} />
+                    <Stop offset="0.4" stopColor={eatenColor} stopOpacity={0.12} />
+                    <Stop offset="0.8" stopColor={eatenColor} stopOpacity={0} />
+                  </LinearGradient>
+                </Defs>
+                <Rect width={cardSize.width} height={cardSize.height} rx={Radius.lg} ry={Radius.lg} fill={`url(#budget-${date})`} />
+              </Svg>
+            ) : null}
             <View style={styles.summary}>
               <CalorieRing
                 eaten={shownTotals.kcal}
@@ -426,7 +464,7 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
           return (
             // The block follows its content's size smoothly, and the ones below follow it.
             <Animated.View key={meal.key} layout={draining ? DRAIN_LAYOUT : MEAL_LAYOUT} style={styles.meal}>
-              <ListGroup>
+              <ListGroup layout={draining ? DRAIN_LAYOUT : MEAL_LAYOUT}>
                 <View style={[styles.mealHeader, count > 0 && styles.mealHeaderWithMenu]}>
                   <Icon name={meal.symbol} size={17} tone="textSecondary" />
                   {/* The meal is the section's title: heavier than the rows and a point over them, no more. */}
@@ -550,7 +588,7 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
                       entering={doseMeals.moved.has(dose.key) ? DOSE_IN : undefined}
                       exiting={DOSE_OUT}
                       layout={draining ? DRAIN_LAYOUT : MEAL_LAYOUT}>
-                      <DoseRow dose={dose} interactive={interactive} onToggle={() => void toggleDose(dose)} />
+                      <DoseRow dose={dose} done={ticks.get(dose.key)?.done ?? dose.done} interactive={interactive} onToggle={() => void toggleDose(dose)} />
                     </Animated.View>
                   ))}
                 {/* The sheet to add grows out of this row and shrinks back into it. */}
@@ -597,25 +635,23 @@ type SupplementDose = Extract<DayEntry, { kind: 'supplement' }>;
  * A dose of a supplement among the foods of its meal: a circle to tick, as in the calendar, its
  * name and how much, and when it was taken or is meant to be.
  */
-function DoseRow({ dose, interactive, onToggle }: { dose: SupplementDose; interactive: boolean; onToggle: () => void }) {
+function DoseRow({ dose, done, interactive, onToggle }: { dose: SupplementDose; done: boolean; interactive: boolean; onToggle: () => void }) {
   const theme = useTheme();
   const s = dose.supplement;
-  const when = dose.done ? `presa alle ${dose.at}` : `alle ${dose.planned}`;
+  const when = done ? (dose.done ? `presa alle ${dose.at}` : 'presa adesso') : `alle ${dose.planned}`;
   return (
     <Pressable
       disabled={!interactive}
       onPress={onToggle}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked: dose.done }}
+      accessibilityState={{ checked: done }}
       accessibilityLabel={`${s.name}, ${formatDose(s.dose, s.unit)}, ${when}`}
       accessibilityHint="Segna l’integratore, anche nel calendario">
       {({ pressed }) => (
         <View style={[styles.entry, pressed && { backgroundColor: theme.cardPressed }]}>
-          <View style={[styles.tick, { borderColor: dose.done ? theme.accent : theme.textTertiary, backgroundColor: dose.done ? theme.accent : 'transparent' }]}>
-            {dose.done ? <Icon name="checkmark" size={11} color={theme.onAccent} weight="bold" /> : null}
-          </View>
+          <DoseTick done={done} />
           <View style={styles.entryText}>
-            <AppText variant="callout" numberOfLines={1} tone={dose.done ? 'text' : 'textSecondary'}>
+            <AppText variant="callout" numberOfLines={1} tone={done ? 'text' : 'textSecondary'}>
               {s.name}
             </AppText>
             <AppText variant="footnote" tone="textSecondary" numberOfLines={1}>
@@ -626,6 +662,23 @@ function DoseRow({ dose, interactive, onToggle }: { dose: SupplementDose; intera
         </View>
       )}
     </Pressable>
+  );
+}
+
+/** The circle of a dose: ticked, it fills from the middle with a small give, as in Reminders. */
+function DoseTick({ done }: { done: boolean }) {
+  const theme = useTheme();
+  const fill = useSharedValue(done ? 1 : 0);
+  useEffect(() => {
+    fill.set(done ? withSpring(1, { damping: 14, stiffness: 320, mass: 0.6 }) : withTiming(0, { duration: 140 }));
+  }, [done, fill]);
+  const inside = useAnimatedStyle(() => ({ opacity: Math.min(1, fill.get() * 1.6), transform: [{ scale: 0.35 + 0.65 * fill.get() }] }));
+  return (
+    <View style={[styles.tick, { borderColor: done ? theme.accent : theme.textTertiary }]}>
+      <Animated.View style={[styles.tickFill, { backgroundColor: theme.accent }, inside]}>
+        <Icon name="checkmark" size={11} color={theme.onAccent} weight="bold" />
+      </Animated.View>
+    </View>
   );
 }
 
@@ -715,6 +768,7 @@ const styles = StyleSheet.create({
   },
   entryText: { flex: 1, gap: 1 },
   tick: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  tickFill: { position: 'absolute', top: -1.5, left: -1.5, right: -1.5, bottom: -1.5, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   clearDay: { alignSelf: 'center', paddingVertical: Spacing.md, paddingHorizontal: Spacing.lg, marginTop: Spacing.lg },
   headerButton: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
   copy: {

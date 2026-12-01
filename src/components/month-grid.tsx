@@ -23,7 +23,8 @@ import { DayCircle } from './week-strip';
 
 const ROW = 56;
 const HEADER = 44;
-const LETTERS = 20;
+/** The weekday letters' row: above the grid, and above the week that stays at the top, under the bar. */
+export const LETTERS = 20;
 /** For what is dragged over the days: the height of a row, and where the rows begin. */
 export const DAY_ROW = ROW;
 export const MONTH_ROWS_TOP = HEADER + LETTERS;
@@ -242,12 +243,14 @@ const MonthPage = memo(function MonthPage({
   useEffect(() => {
     pinnedRow.set(pinnedWeek);
   }, [pinnedRow, pinnedWeek]);
+  // It stops a row of letters under the bar, so the letters over it are under the bar as well and
+  // not behind its buttons (coach, Il piano, Oggi, ⋯).
   const pinned = useAnimatedStyle(() => ({
-    transform: [{ translateY: Math.max(0, offset.get() + bar.get() - (gridTop.get() + HEADER + LETTERS + pinnedRow.get() * ROW)) }],
+    transform: [{ translateY: Math.max(0, offset.get() + bar.get() + LETTERS - (gridTop.get() + HEADER + LETTERS + pinnedRow.get() * ROW)) }],
   }));
   // Only once pinned: before, they would hide the rows above it.
   const whenPinned = useAnimatedStyle(() => ({
-    opacity: offset.get() + bar.get() - (gridTop.get() + HEADER + LETTERS + pinnedRow.get() * ROW) > 0 ? 1 : 0,
+    opacity: offset.get() + bar.get() + LETTERS - (gridTop.get() + HEADER + LETTERS + pinnedRow.get() * ROW) > 0 ? 1 : 0,
   }));
 
   // On the first drawing the selected day's circle is simply there; afterwards it comes in.

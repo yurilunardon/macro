@@ -89,6 +89,14 @@ export const CalendarDay = memo(function CalendarDay({ date, today, onReady }: {
   // A tick shows at once, before the database has it: what the tap set, as long as the stored
   // state is still the one it was tapped from.
   const [ticks, setTicks] = useState<Map<string, { done: boolean; from: boolean; at: string }>>(new Map());
+  // Once the database has caught up the tick is forgotten: kept, it would come back the moment the
+  // dose went back to where it was tapped from (unticked in its sheet, say) and tick it again.
+  const caught = [...ticks.keys()].filter((key) => plan.entries.find((e) => e.key === key)?.done !== ticks.get(key)?.from);
+  if (plan.ready && caught.length > 0) {
+    const kept = new Map(ticks);
+    for (const key of caught) kept.delete(key);
+    setTicks(kept);
+  }
 
   const width = windowWidth - Spacing.lg * 2 - GUTTER;
   const { blocks, firstHour } = useMemo(() => {
