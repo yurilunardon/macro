@@ -36,16 +36,21 @@ type MacroBarsProps = {
   onPress?: (key: BreakdownKey) => void;
   /** Bars that empty or fill slowly over this long, with the calorie ring. */
   slowMs?: number;
+  /**
+   * Under the ring instead of beside it: as tall as the bars. Beside it they fill the row's width
+   * (flex 1); in a column that same flex made them zero tall on the phone.
+   */
+  stacked?: boolean;
 };
 
 /**
  * Protein, carbs, fat and fibre stacked beside the calorie ring, as the metrics beside the rings
  * in Fitness: name in its colour, eaten / goal, and a bar. Each opens the foods it came from.
  */
-export function MacroBars({ totals, targets, onPress, slowMs }: MacroBarsProps) {
+export function MacroBars({ totals, targets, onPress, slowMs, stacked = false }: MacroBarsProps) {
   const theme = useTheme();
   return (
-    <View style={styles.list}>
+    <View style={stacked ? styles.stacked : styles.list}>
       {ORDER.map((key) => {
         const value = totals[key] ?? 0;
         const target = nutrientTarget(key, targets);
@@ -97,6 +102,7 @@ function MacroAmount({ value, target, ms }: { value: number; target: number; ms?
 const styles = StyleSheet.create({
   // Tight, beside the ring: the ring is what the eye should find first.
   list: { flex: 1, gap: Spacing.sm },
+  stacked: { alignSelf: 'stretch', gap: Spacing.sm },
   item: { gap: 2 },
   pressed: { opacity: 0.6 },
   top: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },

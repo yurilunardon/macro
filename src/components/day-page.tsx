@@ -343,6 +343,7 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
               </View>
             </View>
             <MacroBars
+              stacked
               totals={shownTotals}
               targets={targets}
               slowMs={slowMs}
