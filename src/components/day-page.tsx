@@ -1,8 +1,9 @@
 import { Link, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { getDayPlan, setDayType } from '@/db/days';
 import { copyEntry, copyMeal, deleteEntry, deleteMealEntries, getEntriesForDate, moveEntry, type Entry } from '@/db/entries';
@@ -10,7 +11,7 @@ import { prefetch, useLiveQuery } from '@/db/live';
 import { recentFoodsScreen } from '@/db/screens';
 import { saveMealFromDiary } from '@/db/saved-meals';
 import { getDoseChanges, getDoseTimes, getSupplements, setDoseTaken } from '@/db/supplements';
-import { Spacing } from '@/constants/theme';
+import { Radius, Spacing } from '@/constants/theme';
 import { useActivityColors } from '@/hooks/use-activity-colors';
 import { useTheme } from '@/hooks/use-theme';
 import { addDays, daysBetween, formatDaySubtitle, formatDayTitle, formatLongDate, type DateKey } from '@/lib/dates';
@@ -34,7 +35,7 @@ import { openCoach } from './coach-cards';
 import { MenuButton } from './menu-button';
 import { SMOOTH_MS } from './motion';
 import { MacroBars } from './nutrient-grid';
-import { CalorieRing, useCountedNumber } from './progress';
+import { CalorieRing, useCountedNumber, useRingColor } from './progress';
 import { confirmDestructive } from './prompt';
 import { SwipeToDelete } from './swipe-to-delete';
 import { toast } from './toast';
@@ -151,6 +152,8 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
   const shownTotals = draining ? sumNutrients([]) : totals;
   // The day on screen moves slowly and evenly, its number counting along; only the ones kept ready beside it do not need to.
   const slowMs = draining ? CLEAR_MS : interactive ? SMOOTH_MS : undefined;
+  // The dot of "Mangiate" in the card has the ring's colour at this point of the day.
+  const eatenColor = useRingColor(shownTotals.kcal, data?.plan.targets.kcal ?? 0);
   const targets = data?.plan.targets;
   // From today things are copied to tomorrow (to plan ahead), from any other day to today.
   const copyTarget = date === today ? { date: addDays(today, 1), label: 'domani' } : { date: today, label: 'oggi' };
@@ -338,42 +341,48 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
 
         {/* Straight on the page, as the rings in Fitness: what is left of the day comes first. */}
         {data.plan.movement && targets ? (
-          // The rest day plus what moving added (option C of round 22): two rings as in Fitness,
-          // the numbers beside them, the macros below.
-          <View style={styles.moveBlock}>
+          // Round 24, option C: one card holding it all. The ring is in two parts, the quiet-day base
+          // and, at its end, what moving added (pink); what was eaten fills it over both. Beside it
+          // the three numbers, each with the dot of its colour; the macros inside the same card.
+          <View style={[styles.budgetCard, { backgroundColor: theme.card }]}>
+            <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
+              <Defs>
+                <LinearGradient id="budget" x1="0" y1="0" x2="1" y2="1">
+                  <Stop offset="0" stopColor={theme.accent} stopOpacity={0.1} />
+                  <Stop offset="0.5" stopColor={theme.card} stopOpacity={0} />
+                  <Stop offset="1" stopColor={activityColors.pink} stopOpacity={0.1} />
+                </LinearGradient>
+              </Defs>
+              <Rect width="100%" height="100%" fill="url(#budget)" />
+            </Svg>
             <View style={styles.summary}>
               <CalorieRing
                 eaten={shownTotals.kcal}
                 target={targets.kcal}
                 size={150}
                 slowMs={slowMs}
-                inner={{ part: data.plan.movement.total / Math.max(600, data.plan.movement.total), color: activityColors.pink }}
+                movement={{ part: data.plan.movement.total / Math.max(1, targets.kcal), color: activityColors.pink }}
               />
-              <View style={styles.moveNumbers}>
-                <View>
-                  <AppText variant="caption" weight="600" tone="textSecondary">
-                    MANGIATE
-                  </AppText>
-                  <AppText variant="title" weight="700" numeric style={{ color: theme.accent }}>
-                    <CountedKcal value={shownTotals.kcal} ms={slowMs} />
-                    <AppText variant="footnote" tone="textSecondary" numeric>{` / ${formatKcal(targets.kcal)}`}</AppText>
-                  </AppText>
-                </View>
-                <Pressable
-                  onPress={() => router.push({ pathname: '/day-calories', params: { date } })}
-                  accessibilityRole="button"
-                  accessibilityHint="Mostra da dove arrivano le calorie del giorno"
-                  style={({ pressed }) => pressed && styles.pressed}>
-                  <AppText variant="caption" weight="600" tone="textSecondary">
-                    {'DAL MOVIMENTO ›'}
-                  </AppText>
-                  <AppText variant="title" weight="700" numeric style={{ color: activityColors.pink }}>
-                    {`+${formatKcal(data.plan.movement.total)}`}
-                    <AppText variant="footnote" tone="textSecondary">{data.plan.movement.estimated ? ' kcal · stima' : ' kcal'}</AppText>
-                  </AppText>
-                </Pressable>
-              </View>
+              <Pressable
+                onPress={() => router.push({ pathname: '/day-calories', params: { date } })}
+                accessibilityRole="button"
+                accessibilityHint="Mostra da dove arrivano le calorie del giorno"
+                style={({ pressed }) => [styles.legend, pressed && styles.pressed]}>
+                <LegendRow color={theme.textTertiary} label="Base" value={formatKcal(targets.kcal - data.plan.movement.total)} />
+                <LegendRow
+                  color={activityColors.pink}
+                  label={data.plan.movement.items.length === 1 ? data.plan.movement.items[0].label : 'Movimento'}
+                  sub={data.plan.movement.total === 0 ? 'niente oggi' : data.plan.movement.estimated ? 'stima' : 'dal Watch'}
+                  value={`+${formatKcal(data.plan.movement.total)}`}
+                  valueColor={data.plan.movement.total > 0 ? activityColors.pink : undefined}
+                />
+                <LegendRow color={eatenColor} label="Mangiate" value={<CountedKcal value={shownTotals.kcal} ms={slowMs} />} />
+                <AppText variant="caption" tone="textTertiary">
+                  {'Da dove arrivano ›'}
+                </AppText>
+              </Pressable>
             </View>
+            <View style={[styles.budgetRule, { backgroundColor: theme.separator }]} />
             <MacroBars
               stacked
               totals={shownTotals}
@@ -621,6 +630,28 @@ function DoseRow({ dose, interactive, onToggle }: { dose: SupplementDose; intera
 }
 
 /** A meal's calories, moving with the day's ring when a food comes or goes. */
+/** A number of the day's card, with the dot of its colour on the ring. */
+function LegendRow({ color, label, sub, value, valueColor }: { color: string; label: string; sub?: string; value: ReactNode; valueColor?: string }) {
+  return (
+    <View style={styles.legendRow}>
+      <View style={[styles.legendDot, { backgroundColor: color }]} />
+      <View style={styles.flex}>
+        <AppText variant="subhead" tone="textSecondary" numberOfLines={1}>
+          {label}
+        </AppText>
+        {sub ? (
+          <AppText variant="caption" tone="textTertiary" numberOfLines={1}>
+            {sub}
+          </AppText>
+        ) : null}
+      </View>
+      <AppText variant="headline" numeric style={valueColor ? { color: valueColor } : undefined}>
+        {value}
+      </AppText>
+    </View>
+  );
+}
+
 /** Calories as a bare number that counts along with the ring, for inside a text. */
 function CountedKcal({ value, ms }: { value: number; ms?: number }) {
   const counted = useCountedNumber(value, ms);
@@ -658,8 +689,11 @@ const styles = StyleSheet.create({
   heading: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingTop: Spacing.md, paddingBottom: Spacing.sm, minHeight: 64 },
   banner: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.md },
   summary: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm },
-  moveBlock: { gap: Spacing.sm, paddingBottom: Spacing.sm },
-  moveNumbers: { flex: 1, gap: Spacing.md },
+  budgetCard: { gap: Spacing.md, padding: Spacing.lg, borderRadius: Radius.lg, borderCurve: 'continuous', overflow: 'hidden', marginBottom: Spacing.sm },
+  budgetRule: { height: StyleSheet.hairlineWidth, alignSelf: 'stretch' },
+  legend: { flex: 1, gap: Spacing.sm },
+  legendRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  legendDot: { width: 10, height: 10, borderRadius: 5 },
   meal: { marginTop: Spacing.lg },
   mealHeader: {
     flexDirection: 'row',

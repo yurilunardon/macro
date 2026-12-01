@@ -1,10 +1,10 @@
 import { Link, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { FadeInDown, FadeOutDown, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Animated, { cancelAnimation, Easing, FadeInDown, FadeOutDown, useAnimatedStyle, useSharedValue, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { Spacing } from '@/constants/theme';
@@ -19,7 +19,6 @@ import { openActiveWorkout } from '@/services/start-workout';
 import { NOTCHED_CRADLE_RADIUS, NOTCHED_SHOULDER, NOTCHED_TAB_BAR_BUTTON, NotchedPillView } from '../../modules/notched-tab-bar';
 
 import { AppText } from './app-text';
-import { Icon } from './icon';
 import { project } from './motion';
 import { toast } from './toast';
 
@@ -27,7 +26,9 @@ const BAR_IN = FadeInDown.duration(260);
 const BAR_OUT = FadeOutDown.duration(180);
 
 /** How tall the bar is, and how far it goes down past the top of the tab bar's view. */
-export const WORKOUT_BAR_HEIGHT = 54;
+export const WORKOUT_BAR_HEIGHT = 40;
+/** As a part of the tab bar's width: narrower, so it sits on it rather than stacked over it. */
+const WORKOUT_BAR_WIDTH = 0.8;
 export const WORKOUT_BAR_OVERLAP = 12;
 /** How much of the bar stands above the tab bar's view: the pages leave room for it. */
 export const WORKOUT_BAR_RISE = WORKOUT_BAR_HEIGHT - WORKOUT_BAR_OVERLAP;
@@ -106,7 +107,6 @@ function Bar({ status, bottom, width }: { status: WorkoutStatus; bottom: number;
   const db = useSQLiteContext();
   const router = useRouter();
   const theme = useTheme();
-  const { names } = useExerciseNames();
   const x = useSharedValue(0);
   const y = useSharedValue(0);
   const fade = useSharedValue(1);
@@ -155,25 +155,24 @@ function Bar({ status, bottom, width }: { status: WorkoutStatus; bottom: number;
   }));
 
   const color = status.resting ? theme.warning : theme.accent;
-  const caption = status.resting
-    ? 'Recupero'
-    : status.ready
-      ? 'Recupero finito'
-      : [`${status.done} di ${status.total}`, status.current ? names(status.current.exercise).title : null].filter(Boolean).join(' · ');
+  // Round 24, option B, shorter: narrower than the tab bar, nested over the calendar's button,
+  // with only the day's name and the time either side of it. The rest is in the quick look.
+  const barWidth = Math.round(width * WORKOUT_BAR_WIDTH);
+  const side = barWidth / 2 - NOTCHED_CRADLE_RADIUS - Spacing.xs;
 
   return (
     <Animated.View
       entering={BAR_IN}
       exiting={flung ? undefined : BAR_OUT}
       pointerEvents="box-none"
-      style={[styles.slot, { bottom, width, left: '50%', marginLeft: -width / 2 }]}>
+      style={[styles.slot, { bottom, width: barWidth, left: '50%', marginLeft: -barWidth / 2 }]}>
       <GestureDetector gesture={pan}>
-        <Animated.View style={[{ width, height: WORKOUT_BAR_HEIGHT }, moving]}>
+        <Animated.View style={[{ width: barWidth, height: WORKOUT_BAR_HEIGHT }, moving]}>
           {NotchedPillView ? (
             <NotchedPillView overlap={WORKOUT_BAR_OVERLAP} pointerEvents="none" style={StyleSheet.absoluteFill} />
           ) : (
-            <Svg width={width} height={WORKOUT_BAR_HEIGHT} style={StyleSheet.absoluteFill} pointerEvents="none">
-              <Path d={notchedPillPath(width, WORKOUT_BAR_HEIGHT, WORKOUT_BAR_OVERLAP)} fill={theme.card} stroke={theme.separator} strokeWidth={StyleSheet.hairlineWidth} />
+            <Svg width={barWidth} height={WORKOUT_BAR_HEIGHT} style={StyleSheet.absoluteFill} pointerEvents="none">
+              <Path d={notchedPillPath(barWidth, WORKOUT_BAR_HEIGHT, WORKOUT_BAR_OVERLAP)} fill={theme.card} stroke={theme.separator} strokeWidth={StyleSheet.hairlineWidth} />
             </Svg>
           )}
           <Link href="/workout" asChild onPress={(e) => {
@@ -186,23 +185,18 @@ function Bar({ status, bottom, width }: { status: WorkoutStatus; bottom: number;
                 accessibilityLabel={`${status.name}, ${status.resting ? 'recupero' : 'in corso'}, ${status.time}. Torna all’allenamento`}
                 accessibilityHint="Tieni premuto per uno sguardo veloce, trascina giù per nasconderla"
                 style={styles.press}>
-                <View style={[styles.row, { height: WORKOUT_BAR_HEIGHT - 16 }]}>
-                  <View style={styles.left}>
-                    <ProgressRing done={status.done} total={status.total} color={color} track={theme.fill}>
-                      <Icon name={status.resting ? 'timer' : 'dumbbell.fill'} size={13} color={color} />
-                    </ProgressRing>
-                    <View style={styles.text}>
-                      <AppText variant="subhead" weight="600" numberOfLines={1}>
-                        {status.name}
-                      </AppText>
-                      <AppText variant="caption" tone="textSecondary" numeric numberOfLines={1}>
-                        {caption}
-                      </AppText>
-                    </View>
+                <View style={styles.row}>
+                  <View style={[styles.half, { width: side }]}>
+                    <Pulse color={color} />
+                    <AppText variant="subhead" weight="600" numberOfLines={1} style={styles.shrink0}>
+                      {status.name}
+                    </AppText>
                   </View>
-                  <AppText variant="headline" weight="700" numeric style={{ color }}>
-                    {status.time}
-                  </AppText>
+                  <View style={[styles.half, styles.right, { width: side }]}>
+                    <AppText variant="headline" weight="700" numeric numberOfLines={1} style={{ color }}>
+                      {status.time}
+                    </AppText>
+                  </View>
                 </View>
               </Pressable>
             </Link.Trigger>
@@ -234,24 +228,15 @@ function Bar({ status, bottom, width }: { status: WorkoutStatus; bottom: number;
   );
 }
 
-/** The sets done as a ring around the bar's icon: no straight line along its edge. */
-function ProgressRing({ done, total, color, track, children }: { done: number; total: number; color: string; track: string; children: React.ReactNode }) {
-  const size = 32;
-  const stroke = 3;
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const part = total > 0 ? Math.min(done / total, 1) : 0;
-  return (
-    <View style={{ width: size, height: size }}>
-      <Svg width={size} height={size} style={styles.ring}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
-        {part > 0 ? (
-          <Circle cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={`${c * part} ${c}`} />
-        ) : null}
-      </Svg>
-      <View style={styles.ringIcon}>{children}</View>
-    </View>
-  );
+/** A dot that breathes slowly while the workout runs: it is live, without saying more. */
+function Pulse({ color }: { color: string }) {
+  const glow = useSharedValue(1);
+  useEffect(() => {
+    glow.set(withRepeat(withTiming(0.35, { duration: 1100, easing: Easing.inOut(Easing.quad) }), -1, true));
+    return () => cancelAnimation(glow);
+  }, [glow]);
+  const style = useAnimatedStyle(() => ({ opacity: glow.get() }));
+  return <Animated.View style={[styles.dot, { backgroundColor: color }, style]} />;
 }
 
 /** Held: the workout at a glance, as an iOS preview. */
@@ -331,11 +316,11 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1, textAlign: 'right' },
   slot: { position: 'absolute' },
   press: { flex: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10, paddingTop: 2 },
-  left: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginRight: Spacing.sm },
-  text: { flexShrink: 1, minWidth: 0 },
-  ring: { position: 'absolute', transform: [{ rotate: '-90deg' }] },
-  ringIcon: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  row: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  half: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 14 },
+  right: { justifyContent: 'flex-end', paddingLeft: 0, paddingRight: 14 },
+  shrink0: { flexShrink: 1 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
   preview: { width: 340, height: 230 },
   look: { flex: 1, padding: Spacing.lg, gap: Spacing.sm },
   lookHead: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm },

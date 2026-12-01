@@ -61,6 +61,12 @@ export function ProgressBar({ value, target, color, height = 6, slowMs }: Progre
   );
 }
 
+/** The colour the calorie ring has at this point of the day: for a dot that stands for it. */
+export function useRingColor(eaten: number, target: number): string {
+  const theme = useTheme();
+  return interpolateColor(ratio(eaten, target), RING_STOPS, RING_TONES.map((tone) => theme[tone]), 'HSV') as string;
+}
+
 type CalorieRingProps = {
   eaten: number;
   target: number;
@@ -70,8 +76,11 @@ type CalorieRingProps = {
    * e.g. while the day's foods are taken away.
    */
   slowMs?: number;
-  /** A thinner ring inside, filled to this part (0–1): what moving added to the day. */
-  inner?: { part: number; color: string };
+  /**
+   * The last part of the ring (0–1) is what moving added to the day: its track in this colour, faint,
+   * with a thin arc of it outside (round 24, option C). What was eaten fills over both.
+   */
+  movement?: { part: number; color: string };
 };
 
 /**
@@ -79,11 +88,12 @@ type CalorieRingProps = {
  * close the day is to the goal; it fills and changes colour smoothly when food is added or the
  * day changes.
  */
-export function CalorieRing({ eaten, target, size = 176, slowMs, inner }: CalorieRingProps) {
+export function CalorieRing({ eaten, target, size = 176, slowMs, movement }: CalorieRingProps) {
   const theme = useTheme();
   // The day's main number: a big ring, with a stroke that grows with it.
   const stroke = Math.round(size * 0.09);
-  const radius = (size - stroke) / 2;
+  // Room outside for the thin arc of the movement.
+  const radius = (size - stroke) / 2 - (movement ? 6 : 0);
   const circumference = 2 * Math.PI * radius;
   const r = ratio(eaten, target);
   const tones = RING_TONES.map((tone) => theme[tone]);
@@ -141,7 +151,11 @@ export function CalorieRing({ eaten, target, size = 176, slowMs, inner }: Calori
         over ? `${formatKcal(left)} oltre l'obiettivo` : `ne mancano ${formatKcal(left)}`
       }`}>
       <Svg width={size} height={size}>
-        <Circle cx={size / 2} cy={size / 2} r={radius} stroke={theme.track} strokeWidth={stroke} fill="none" />
+        {movement ? (
+          <MovementTrack size={size} radius={radius} stroke={stroke} part={movement.part} color={movement.color} track={theme.track} />
+        ) : (
+          <Circle cx={size / 2} cy={size / 2} r={radius} stroke={theme.track} strokeWidth={stroke} fill="none" />
+        )}
         <AnimatedCircle
           cx={size / 2}
           cy={size / 2}
@@ -153,7 +167,6 @@ export function CalorieRing({ eaten, target, size = 176, slowMs, inner }: Calori
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
           animatedProps={ringProps}
         />
-        {inner ? <InnerRing size={size} outer={stroke} part={inner.part} color={inner.color} track={theme.track} /> : null}
       </Svg>
       <View style={styles.ringCenter} pointerEvents="none">
         <AppText
@@ -172,27 +185,47 @@ export function CalorieRing({ eaten, target, size = 176, slowMs, inner }: Calori
   );
 }
 
-/** The ring of movement inside the calories': thinner, its own colour, as in Fitness. */
-function InnerRing({ size, outer, part, color, track }: { size: number; outer: number; part: number; color: string; track: string }) {
-  const stroke = Math.max(4, Math.round(outer * 0.55));
-  const r = (size - outer) / 2 - outer / 2 - stroke / 2 - 3;
-  const c = 2 * Math.PI * r;
+/**
+ * The ring's track in two parts: the base, then the movement at its end, faint in its colour, with a
+ * thin arc of the same colour just outside so the part reads even once the ring is full.
+ */
+function MovementTrack({ size, radius, stroke, part, color, track }: { size: number; radius: number; stroke: number; part: number; color: string; track: string }) {
+  const c = 2 * Math.PI * radius;
   const p = Math.max(0, Math.min(1, part));
+  const base = 1 - p;
+  const outer = radius + stroke / 2 + 4;
+  const co = 2 * Math.PI * outer;
+  const turn = `rotate(-90 ${size / 2} ${size / 2})`;
   return (
     <>
-      <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
+      <Circle cx={size / 2} cy={size / 2} r={radius} stroke={track} strokeWidth={stroke} fill="none" strokeDasharray={`${c * base} ${c}`} transform={turn} />
       {p > 0.002 ? (
-        <Circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          stroke={color}
-          strokeWidth={stroke}
-          fill="none"
-          strokeLinecap="round"
-          strokeDasharray={`${c * p} ${c}`}
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        />
+        <>
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            stroke={color}
+            strokeOpacity={0.28}
+            strokeWidth={stroke}
+            fill="none"
+            strokeDasharray={`${c * p} ${c}`}
+            strokeDashoffset={-c * base}
+            transform={turn}
+          />
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={outer}
+            stroke={color}
+            strokeWidth={2.5}
+            strokeLinecap="round"
+            fill="none"
+            strokeDasharray={`${Math.max(0, co * p - 6)} ${co}`}
+            strokeDashoffset={-(co * base + 3)}
+            transform={turn}
+          />
+        </>
       ) : null}
     </>
   );
