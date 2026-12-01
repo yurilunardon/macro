@@ -53,6 +53,12 @@ jobs:
         working-directory: ss
         run: python3 scripts/ci/workflow.py build
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SideStore-HealthKit
+          path: ss/SideStore.ipa
+          retention-days: 30
+
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
