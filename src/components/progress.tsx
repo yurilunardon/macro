@@ -76,11 +76,6 @@ type CalorieRingProps = {
    * e.g. while the day's foods are taken away.
    */
   slowMs?: number;
-  /**
-   * The last part of the ring (0–1) is what moving added to the day: its track in this colour, faint,
-   * with a thin arc of it outside (round 24, option C). What was eaten fills over both.
-   */
-  movement?: { part: number; color: string };
 };
 
 /**
@@ -88,12 +83,11 @@ type CalorieRingProps = {
  * close the day is to the goal; it fills and changes colour smoothly when food is added or the
  * day changes.
  */
-export function CalorieRing({ eaten, target, size = 176, slowMs, movement }: CalorieRingProps) {
+export function CalorieRing({ eaten, target, size = 176, slowMs }: CalorieRingProps) {
   const theme = useTheme();
   // The day's main number: a big ring, with a stroke that grows with it.
   const stroke = Math.round(size * 0.09);
-  // Room outside for the thin arc of the movement.
-  const radius = (size - stroke) / 2 - (movement ? 6 : 0);
+  const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const r = ratio(eaten, target);
   const tones = RING_TONES.map((tone) => theme[tone]);
@@ -151,11 +145,7 @@ export function CalorieRing({ eaten, target, size = 176, slowMs, movement }: Cal
         over ? `${formatKcal(left)} oltre l'obiettivo` : `ne mancano ${formatKcal(left)}`
       }`}>
       <Svg width={size} height={size}>
-        {movement ? (
-          <MovementTrack size={size} radius={radius} stroke={stroke} part={movement.part} color={movement.color} track={theme.track} />
-        ) : (
-          <Circle cx={size / 2} cy={size / 2} r={radius} stroke={theme.track} strokeWidth={stroke} fill="none" />
-        )}
+        <Circle cx={size / 2} cy={size / 2} r={radius} stroke={theme.track} strokeWidth={stroke} fill="none" />
         <AnimatedCircle
           cx={size / 2}
           cy={size / 2}
@@ -182,52 +172,6 @@ export function CalorieRing({ eaten, target, size = 176, slowMs, movement }: Cal
         </AppText>
       </View>
     </View>
-  );
-}
-
-/**
- * The ring's track in two parts: the base, then the movement at its end, faint in its colour, with a
- * thin arc of the same colour just outside so the part reads even once the ring is full.
- */
-function MovementTrack({ size, radius, stroke, part, color, track }: { size: number; radius: number; stroke: number; part: number; color: string; track: string }) {
-  const c = 2 * Math.PI * radius;
-  const p = Math.max(0, Math.min(1, part));
-  const base = 1 - p;
-  const outer = radius + stroke / 2 + 4;
-  const co = 2 * Math.PI * outer;
-  const turn = `rotate(-90 ${size / 2} ${size / 2})`;
-  return (
-    <>
-      <Circle cx={size / 2} cy={size / 2} r={radius} stroke={track} strokeWidth={stroke} fill="none" strokeDasharray={`${c * base} ${c}`} transform={turn} />
-      {p > 0.002 ? (
-        <>
-          <Circle
-            cx={size / 2}
-            cy={size / 2}
-            r={radius}
-            stroke={color}
-            strokeOpacity={0.28}
-            strokeWidth={stroke}
-            fill="none"
-            strokeDasharray={`${c * p} ${c}`}
-            strokeDashoffset={-c * base}
-            transform={turn}
-          />
-          <Circle
-            cx={size / 2}
-            cy={size / 2}
-            r={outer}
-            stroke={color}
-            strokeWidth={2.5}
-            strokeLinecap="round"
-            fill="none"
-            strokeDasharray={`${Math.max(0, co * p - 6)} ${co}`}
-            strokeDashoffset={-(co * base + 3)}
-            transform={turn}
-          />
-        </>
-      ) : null}
-    </>
   );
 }
 
