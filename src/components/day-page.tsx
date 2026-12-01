@@ -327,7 +327,7 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
                     MANGIATE
                   </AppText>
                   <AppText variant="title" weight="700" numeric style={{ color: theme.accent }}>
-                    {formatKcal(shownTotals.kcal)}
+                    <CountedKcal value={shownTotals.kcal} ms={slowMs} />
                     <AppText variant="footnote" tone="textSecondary" numeric>{` / ${formatKcal(targets.kcal)}`}</AppText>
                   </AppText>
                 </View>
@@ -585,6 +585,12 @@ function DoseRow({ dose, interactive, onToggle }: { dose: SupplementDose; intera
 }
 
 /** A meal's calories, moving with the day's ring when a food comes or goes. */
+/** Calories as a bare number that counts along with the ring, for inside a text. */
+function CountedKcal({ value, ms }: { value: number; ms?: number }) {
+  const counted = useCountedNumber(value, ms);
+  return <>{formatKcal(counted)}</>;
+}
+
 function MealKcal({ value, ms }: { value: number; ms?: number }) {
   const counted = useCountedNumber(value, ms);
   return (

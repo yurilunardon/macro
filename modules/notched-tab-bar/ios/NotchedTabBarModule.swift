@@ -67,6 +67,8 @@ public final class NotchedTabBarProps: ExpoSwiftUI.ViewProps {
   @Field var calendarPressed: Bool = false
   /// `{ tab: "left" | "right" }` when a tab is picked.
   var onSelect = EventDispatcher()
+  /// `{ tab: "left" | "right" }` when a tab is held: a shortcut, such as the scanner from Alimentazione.
+  var onLongPress = EventDispatcher()
 }
 
 /// Sizes shared with the JavaScript side (modules/notched-tab-bar/src/NotchedTabBarView.ts).
@@ -301,6 +303,8 @@ struct NotchedTabBarView: ExpoSwiftUI.View, ExpoSwiftUI.WithHostingView {
   /// The green wave out of the calendar's button as its tab is picked (0 → 1), and its beat.
   @State private var halo: CGFloat = 0
   @State private var beat = false
+  /// A hold just opened the tab's shortcut: the tap that ends it must not pick the tab as well.
+  @State private var held: Side?
   /// With Reduce Motion on, the lens and the button move without springing past their place.
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -413,6 +417,10 @@ struct NotchedTabBarView: ExpoSwiftUI.View, ExpoSwiftUI.WithHostingView {
     // The tab under a sliding finger lights up before the finger lifts.
     let on = (hovered ?? selectedSide) == side
     return Button {
+      if held == side {
+        held = nil
+        return
+      }
       select(side)
     } label: {
       VStack(spacing: 2) {
@@ -429,6 +437,17 @@ struct NotchedTabBarView: ExpoSwiftUI.View, ExpoSwiftUI.WithHostingView {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    // Held still for a moment: the tab's shortcut, with a firm tap to say it happened.
+    .simultaneousGesture(
+      LongPressGesture(minimumDuration: 0.45, maximumDistance: 8)
+        .onEnded { _ in
+          held = side
+          UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+          props.onLongPress(["tab": side.rawValue])
+          // If the finger lifts elsewhere no tap comes: forget the hold anyway.
+          DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if held == side { held = nil } }
+        }
+    )
     .accessibilityLabel(label)
     .accessibilityAddTraits(selectedSide == side ? [.isSelected, .isButton] : .isButton)
   }

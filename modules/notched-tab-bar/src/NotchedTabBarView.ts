@@ -23,6 +23,8 @@ export type NotchedTabBarProps = ViewProps & {
    */
   calendarPressed: boolean;
   onSelect: (event: NativeSyntheticEvent<{ tab: NotchedTabBarTab }>) => void;
+  /** A tab held for a moment (builds from 1.8.20): its shortcut. */
+  onLongPress?: (event: NativeSyntheticEvent<{ tab: NotchedTabBarTab }>) => void;
 };
 
 /** The calendar's button: its size, centred at the top of the view (see Metrics in NotchedTabBarModule.swift). */

@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { DayPage } from '@/components/day-page';
 import { DayPager, useDayPager } from '@/components/day-pager';
@@ -27,11 +27,16 @@ const WIDE: object = { width: 64 };
 function useCalorieProgress(date: DateKey): Map<DateKey, DayProgress> {
   const days = weekOf(date);
   const hidden = usePendingDeletes();
-  const draining = useDrainingDay();
+  const emptying = useDrainingDay();
   const { data } = useLiveQuery(`week:${days[0]}`, async (database) => {
     const [entries, plans] = await Promise.all([Promise.all(days.map((day) => getEntriesForDate(database, day))), getDayPlans(database, days)]);
     return { entries, plans };
   }, ['food', 'settings']);
+  // The day stays empty until it is read again without its foods: let go as soon as the emptying
+  // ended, the bar went back up to the old number for a moment and then down again.
+  const [emptied, setEmptied] = useState<{ day: DateKey; from: typeof data } | null>(null);
+  if (emptying && (emptied?.day !== emptying || emptied.from !== data)) setEmptied({ day: emptying, from: data });
+  const draining = emptying ?? (emptied && emptied.from === data ? emptied.day : null);
   const progress = new Map<DateKey, DayProgress>();
   days.forEach((day, index) => {
     const kcal = (data?.entries[index] ?? []).reduce((sum, e) => (hidden.has(`entry:${e.id}`) ? sum : sum + e.totals.kcal), 0);

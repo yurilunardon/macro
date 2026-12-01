@@ -84,6 +84,8 @@ type TabBarProps = BottomTabBarProps & {
   right: string;
   center: string;
   tabs: Record<string, Tab>;
+  /** A tab held for a moment: its shortcut, such as the scanner from Alimentazione. */
+  onHold?: (name: string) => void;
 };
 
 /**
@@ -93,7 +95,7 @@ type TabBarProps = BottomTabBarProps & {
  * tab to the other, under the button, and picks the tab on release. While a workout runs, the other
  * tabs' first pages show it in a bar just above this one; in its own tab it is on the page.
  */
-export function TabBar({ state, emitter, navigateToTab, screen, safeBottom, left, right, center, tabs }: TabBarProps) {
+export function TabBar({ state, emitter, navigateToTab, screen, safeBottom, left, right, center, tabs, onHold }: TabBarProps) {
   const width = Math.min(screen - 2 * Spacing.xl, BAR_WIDTH);
 
   const focusedName = state.routes[state.index]?.name;
@@ -116,7 +118,13 @@ export function TabBar({ state, emitter, navigateToTab, screen, safeBottom, left
     barHidden && status && tabs[right]
       ? { ...tabs, [right]: { ...tabs[right], label: status.time, icon: 'timer' as SFSymbol, selectedIcon: 'timer' as SFSymbol } }
       : tabs;
-  const bar: BarProps = { width, focused, tabs: shownTabs, left, right, press, openCalendar: () => press(center) };
+  // `felt`: the native bar already gave the firm tap.
+  const hold = (name: string, felt = false) => {
+    if (!onHold) return;
+    if (!felt) haptics.medium();
+    onHold(name);
+  };
+  const bar: BarProps = { width, focused, tabs: shownTabs, left, right, press, hold, openCalendar: () => press(center) };
   // Not on the pages further in: it would sit on their titles.
   const focusedRoute = state.routes[state.index] as { state?: { index?: number } } | undefined;
   const onFirstPage = (focusedRoute?.state?.index ?? 0) === 0;
@@ -138,6 +146,7 @@ type BarProps = {
   left: string;
   right: string;
   press: (name: string) => void;
+  hold: (name: string, felt?: boolean) => void;
   openCalendar: () => void;
 };
 
@@ -174,7 +183,7 @@ function CalendarButton({
  * shape. The calendar's button is drawn there too, under a transparent React Native one that
  * takes its touches.
  */
-function SwiftUIBar({ width, focused, tabs, left, right, press, openCalendar }: BarProps) {
+function SwiftUIBar({ width, focused, tabs, left, right, press, hold, openCalendar }: BarProps) {
   const theme = useTheme();
   const today = useToday();
   const last = useRef({ tab: '', at: 0 });
@@ -205,6 +214,7 @@ function SwiftUIBar({ width, focused, tabs, left, right, press, openCalendar }: 
           last.current = { tab, at: now };
           press(tab === 'left' ? left : right);
         }}
+        onLongPress={({ nativeEvent: { tab } }) => hold(tab === 'left' ? left : right, true)}
       />
       <View style={[styles.fabSlot, { left: (width - FAB) / 2 }]}>
         <CalendarButton
@@ -219,7 +229,7 @@ function SwiftUIBar({ width, focused, tabs, left, right, press, openCalendar }: 
 }
 
 /** The same bar in React Native, where the native one is missing (the web): without the cradle. */
-function ReactBar({ width, focused, tabs, left, right, press, openCalendar }: BarProps) {
+function ReactBar({ width, focused, tabs, left, right, press, hold, openCalendar }: BarProps) {
   const theme = useTheme();
   const scheme = useColorScheme();
   const slot = slotWidth(width);
@@ -300,6 +310,10 @@ function ReactBar({ width, focused, tabs, left, right, press, openCalendar }: Ba
         onPress={() => {
           if (!slid.current) press(name);
         }}
+        onLongPress={() => {
+          if (!slid.current) hold(name);
+        }}
+        delayLongPress={450}
         accessibilityRole="tab"
         accessibilityState={{ selected: on }}
         accessibilityLabel={item.label}

@@ -13,10 +13,11 @@ import { getPeriodRecords, getWorkoutHistory } from '@/db/workouts';
 import { useExerciseNames } from '@/hooks/use-exercise-names';
 import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
-import { formatMonth, formatWeekdayInitial, monthOf, weekOf, type DateKey } from '@/lib/dates';
+import { formatWeekdayInitial, monthOf, weekOf, type DateKey } from '@/lib/dates';
 import { formatNumber } from '@/lib/format';
-import { compareCounts, compareTimes, dayNumber, heatLevel, howOften, monthWeeks, periodRange, restBuckets, setsByDay, timesOf, totalsOf, volumeBuckets, workoutsBetween, yearWeeks, type Period, type PeriodBucket, type ProgressWorkout } from '@/lib/progress';
-import { formatDuration, formatLifted, formatWorkoutLengthShort } from '@/lib/training';
+import { compareCounts, compareTimes, dayNumber, heatLevel, howOften, monthWeeks, periodRange, restBuckets, setsByDay, timesOf, totalsOf, workoutsBetween, yearWeeks, type Period, type PeriodBucket, type ProgressWorkout } from '@/lib/progress';
+import { formatPeriod, shiftPeriod } from '@/lib/report';
+import { formatDuration, formatWorkoutLengthShort } from '@/lib/training';
 import { haptics } from '@/services/haptics';
 
 const PERIODS = [
@@ -30,14 +31,24 @@ const FADE = FadeIn.duration(220);
 /**
  * How the training is going, for the week, the month or the year: how many workouts as the big
  * number, then chapters on the page itself, each saying in a line what its numbers mean: how
- * regular it was, how much was lifted, how the time went, and the records beaten.
+ * regular it was, how the time went, and the records beaten. The arrows beside the title go to the
+ * periods before, as in the Calendar's report. No kilos lifted: the user does not want them.
  */
 export default function ProgressScreen() {
   const theme = useTheme();
   const today = useToday();
   const { names } = useExerciseNames();
   const [period, setPeriod] = useState<Period>('month');
-  const range = periodRange(period, today);
+  // A day inside the period on screen: today until the arrows go back.
+  const [anchor, setAnchor] = useState<DateKey>(today);
+  const range = periodRange(period, anchor);
+  const isCurrent = range.from <= today && today <= range.to;
+  const canGoForward = shiftPeriod(period, anchor, 1) <= today;
+  const go = (direction: number) => {
+    haptics.selection();
+    setAnchor(shiftPeriod(period, anchor, direction));
+  };
+  const title = isCurrent && period === 'week' ? 'Questa settimana' : formatPeriod(period, anchor);
   const { data: history } = useLiveQuery('progress-history', (database) => getWorkoutHistory(database), ['training']);
   const { data: records } = useLiveQuery(`progress-records:${range.from}:${range.to}`, (database) => getPeriodRecords(database, range.from, range.to), ['training']);
 
@@ -53,21 +64,47 @@ export default function ProgressScreen() {
     haptics.selection();
     router.push({ pathname: '/day-workouts', params: { date: day } });
   };
-  const load = [`${formatLifted(totals.kg)} sollevati`, totals.count > 0 ? `${formatWorkoutLengthShort(totals.seconds)} in palestra` : null, `${totals.sets} serie`].filter(Boolean).join(' · ');
 
   return (
     <ScreenScroll>
-      <Segmented options={PERIODS} value={period} onChange={setPeriod} />
+      <Segmented
+        options={PERIODS}
+        value={period}
+        onChange={(next) => {
+          setPeriod(next);
+          // The new period around the one on screen: its start, or today while that is the current one.
+          setAnchor(isCurrent ? today : range.from);
+        }}
+      />
       {/* The whole page follows the period: it comes in fresh rather than changing piece by piece. */}
-      <Animated.View key={period} entering={FADE} style={styles.page}>
+      <Animated.View key={`${period}:${range.from}`} entering={FADE} style={styles.page}>
         <View style={styles.hero}>
-          <AppText variant="title" weight="800">
-            {period === 'month' ? formatMonth(monthOf(today)) : range.label}
-          </AppText>
+          <View style={styles.titleRow}>
+            <AppText variant="title" weight="800" numberOfLines={1} style={styles.flex}>
+              {title}
+            </AppText>
+            <Pressable onPress={() => go(-1)} hitSlop={6} accessibilityRole="button" accessibilityLabel="Periodo precedente" style={[styles.arrow, { backgroundColor: theme.card }]}>
+              <Icon name="chevron.left" size={16} tone="accent" weight="semibold" />
+            </Pressable>
+            <Pressable
+              onPress={() => go(1)}
+              disabled={!canGoForward}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Periodo successivo"
+              style={[styles.arrow, { backgroundColor: theme.card }, !canGoForward && styles.disabled]}>
+              <Icon name="chevron.right" size={16} tone="accent" weight="semibold" />
+            </Pressable>
+          </View>
           <AppText numeric style={styles.bigNumber}>
             {String(totals.count)}
             <AppText variant="title2" weight="700">{totals.count === 1 ? ' allenamento' : ' allenamenti'}</AppText>
           </AppText>
+          {totals.count > 0 ? (
+            <AppText variant="subhead" tone="textSecondary" numeric>
+              {`${formatWorkoutLengthShort(totals.seconds)} in palestra · ${totals.sets} serie`}
+            </AppText>
+          ) : null}
           {compare ? (
             <View style={[styles.compare, { backgroundColor: compare.trend === 'up' ? theme.accentSoft : theme.card }]}>
               {compare.trend !== 'same' ? <Icon name={compare.trend === 'up' ? 'arrow.up' : 'arrow.down'} size={12} weight="bold" tone={compare.trend === 'up' ? 'accent' : 'textSecondary'} /> : null}
@@ -79,12 +116,8 @@ export default function ProgressScreen() {
         </View>
 
         <Chapter title="Costanza" line={totals.count > 0 ? `${howOften(period, totals.count, range.from, range.to, today)} · tocca un giorno` : howOften(period, totals.count, range.from, range.to, today)}>
-          {period === 'year' ? <YearGrid workouts={inside} year={Number(range.from.slice(0, 4))} today={today} onOpen={openDay} /> : <DayGrid period={period} workouts={inside} today={today} onOpen={openDay} />}
+          {period === 'year' ? <YearGrid workouts={inside} year={Number(range.from.slice(0, 4))} today={today} onOpen={openDay} /> : <DayGrid period={period} from={range.from} workouts={inside} today={today} onOpen={openDay} />}
           <Legend />
-        </Chapter>
-
-        <Chapter title="Carico" line={load}>
-          <BarChart buckets={volumeBuckets(period, inside, range).map(({ kg, ...bucket }) => ({ ...bucket, value: kg }))} format={formatLifted} />
         </Chapter>
 
         {times.workout !== null ? (
@@ -175,11 +208,11 @@ function useHeat(): (level: number) => string {
  * The days of the week or the month as squares, greener the more sets that day, today ringed.
  * A day with a workout opens it.
  */
-function DayGrid({ period, workouts, today, onOpen }: { period: 'week' | 'month'; workouts: readonly ProgressWorkout[]; today: DateKey; onOpen: (day: DateKey) => void }) {
+function DayGrid({ period, from, workouts, today, onOpen }: { period: 'week' | 'month'; from: DateKey; workouts: readonly ProgressWorkout[]; today: DateKey; onOpen: (day: DateKey) => void }) {
   const theme = useTheme();
   const heat = useHeat();
   const sets = setsByDay(workouts);
-  const weeks = period === 'week' ? [weekOf(today)] : monthWeeks(monthOf(today));
+  const weeks = period === 'week' ? [weekOf(from)] : monthWeeks(monthOf(from));
   return (
     <View style={styles.weeks}>
       <View style={styles.week}>
@@ -352,6 +385,9 @@ const styles = StyleSheet.create({
   chapter: { gap: Spacing.md, padding: Spacing.lg, borderRadius: Radius.lg, borderCurve: 'continuous' },
   pressed: { opacity: 0.6 },
   chart: { gap: Spacing.sm },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, alignSelf: 'stretch' },
+  arrow: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  disabled: { opacity: 0.35 },
   hero: { paddingHorizontal: Spacing.xs, paddingTop: Spacing.sm, paddingBottom: Spacing.sm, gap: 2, alignItems: 'flex-start' },
   bigNumber: { fontSize: 64, lineHeight: 70, fontWeight: '800', letterSpacing: -1 },
   compare: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.pill },

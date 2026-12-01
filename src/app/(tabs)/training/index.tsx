@@ -39,7 +39,7 @@ import { isWarmUp, muscleLabel } from '@/lib/exercises';
 import { countLabel } from '@/lib/format';
 import { periodRange, totalsOf, workoutsBetween } from '@/lib/progress';
 import { clockOf } from '@/lib/plan';
-import { formatLifted, formatWorkoutLength, isWorkSet } from '@/lib/training';
+import { formatWorkoutLength, isWorkSet } from '@/lib/training';
 import { buildTrainingLine, PAST_SHOWN, type LineRow } from '@/lib/training-line';
 import { haptics } from '@/services/haptics';
 import { openActiveWorkout, startAndOpenWorkout, useWorkoutStarting } from '@/services/start-workout';
@@ -569,7 +569,7 @@ function ProgressCard({ history, today, onPress }: { history: readonly WorkoutSu
           {countLabel(totals.count, 'allenamento', 'allenamenti')}
         </AppText>
         <AppText variant="footnote" tone="textSecondary" numeric numberOfLines={1}>
-          {`${formatMonthName(monthOf(today))} · ${totals.sets} serie · ${formatLifted(totals.kg)}`}
+          {`${formatMonthName(monthOf(today))} · ${totals.sets} serie`}
         </AppText>
       </View>
       <View style={styles.miniBars}>
