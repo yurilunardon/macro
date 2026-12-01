@@ -11,7 +11,8 @@ import type { AgendaItem, ActivityType } from './calendar';
 
 export type WatchWorkout = { start: string; end: string; kcal: number | null; type: string | null };
 
-export type MovementItem = { label: string; kcal: number; estimated: boolean };
+/** `detail`: where the number comes from, in words, for the day's calorie sheet. */
+export type MovementItem = { label: string; kcal: number; estimated: boolean; detail: string };
 
 export type Movement = { items: MovementItem[]; total: number; estimated: boolean };
 
@@ -44,6 +45,20 @@ export function watchWorkoutName(type: string | null): string {
   return (type && WATCH_NAMES[type]) ?? 'Allenamento';
 }
 
+/** "18:02", from an ISO time, as the phone's clock shows it. */
+function clock(iso: string): string {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** "2 ore", "1 ora", "45 min", "1 h 30". */
+function hoursText(minutes: number): string {
+  const m = Math.round(minutes);
+  if (m < 60) return `${m} min`;
+  if (m % 60 === 0) return m === 60 ? '1 ora' : `${m / 60} ore`;
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
+}
+
 const at = (date: string, time: string) => new Date(`${date}T${time}:00`).getTime();
 
 function overlaps(a: [number, number], b: [number, number], slack = 30 * 60_000): boolean {
@@ -66,8 +81,15 @@ export function computeMovement(input: {
 
   for (const w of input.watch) {
     if (w.kcal === null || w.kcal <= 0) continue;
-    const share = w.type && STRENGTH.test(w.type) ? STRENGTH_SHARE : WATCH_SHARE;
-    items.push({ label: watchWorkoutName(w.type), kcal: Math.round(w.kcal * share), estimated: false });
+    const strength = Boolean(w.type && STRENGTH.test(w.type));
+    const share = strength ? STRENGTH_SHARE : WATCH_SHARE;
+    const measured = Math.round(w.kcal);
+    items.push({
+      label: watchWorkoutName(w.type),
+      kcal: Math.round(w.kcal * share),
+      estimated: false,
+      detail: `${clock(w.start)}–${clock(w.end)} · il Watch ha misurato ${measured} kcal, ${strength ? 'coi pesi ne contiamo metà' : 'ne contiamo il 70%'}`,
+    });
   }
 
   const gymRate = (input.gymTypeId !== null ? input.types.get(input.gymTypeId)?.kcalPerHour : null) ?? GYM_KCAL_PER_HOUR;
@@ -79,7 +101,7 @@ export function computeMovement(input: {
       if (covered([start, end])) continue;
       // A workout left running counts at most 3 hours.
       const kcal = Math.round((gymRate * Math.min(Math.max(0, end - start), 3 * 3_600_000)) / 3_600_000);
-      if (kcal > 0) items.push({ label: item.workout.name, kcal, estimated: true });
+      if (kcal > 0) items.push({ label: item.workout.name, kcal, estimated: true, detail: `senza Watch: ${hoursText((end - start) / 60_000)} × ${gymRate} kcal all’ora` });
       continue;
     }
     if (item.status === 'skipped') continue;
@@ -95,12 +117,24 @@ export function computeMovement(input: {
       // A gym day with no time and a Watch workout that day: the Watch saw it.
       continue;
     }
-    items.push({ label: o.title ?? type?.name ?? 'Attività', kcal: Math.round((rate * minutes) / 60), estimated: true });
+    items.push({
+      label: o.title ?? type?.name ?? 'Attività',
+      kcal: Math.round((rate * minutes) / 60),
+      estimated: true,
+      detail: `${o.time ? `${o.time} · ` : ''}${hoursText(minutes)} × ${rate} kcal all’ora, senza Watch. Lo cambi in Tipi di attività`,
+    });
   }
 
   if (input.activeOutside !== null && input.usual !== null) {
     const past = input.activeOutside - input.usual - EXTRA_MARGIN;
-    if (past > 0) items.push({ label: 'Più movimento del solito', kcal: Math.round(past * WATCH_SHARE), estimated: false });
+    if (past > 0) {
+      items.push({
+        label: 'Più movimento del solito',
+        kcal: Math.round(past * WATCH_SHARE),
+        estimated: false,
+        detail: `il Watch: ${Math.round(input.activeOutside - input.usual)} kcal attive più del solito, ne contiamo il 70% oltre ${EXTRA_MARGIN}`,
+      });
+    }
   }
 
   const total = items.reduce((sum, i) => sum + i.kcal, 0);

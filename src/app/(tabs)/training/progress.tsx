@@ -4,20 +4,23 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { AppText } from '@/components/app-text';
+import { DayBadge } from '@/components/day-badge';
 import { Icon } from '@/components/icon';
 import { ScreenScroll } from '@/components/screen';
 import { Segmented } from '@/components/segmented';
 import { Radius, Spacing } from '@/constants/theme';
 import { useLiveQuery } from '@/db/live';
-import { getPeriodRecords, getWorkoutHistory } from '@/db/workouts';
+import { getLoadProgress, getPeriodRecords, getWorkoutHistory, type WorkoutSummary } from '@/db/workouts';
+import { useActivityColors } from '@/hooks/use-activity-colors';
 import { useExerciseNames } from '@/hooks/use-exercise-names';
 import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
-import { formatWeekdayInitial, monthOf, weekOf, type DateKey } from '@/lib/dates';
+import { formatWeekdayAbbr, formatWeekdayInitial, monthOf, weekOf, type DateKey } from '@/lib/dates';
 import { formatNumber } from '@/lib/format';
+import { loadPace } from '@/lib/loads';
 import { compareCounts, compareTimes, dayNumber, heatLevel, howOften, monthWeeks, periodRange, restBuckets, setsByDay, timesOf, totalsOf, workoutsBetween, yearWeeks, type Period, type PeriodBucket, type ProgressWorkout } from '@/lib/progress';
 import { formatPeriod, shiftPeriod } from '@/lib/report';
-import { formatDuration, formatWorkoutLengthShort } from '@/lib/training';
+import { dayColor, formatDuration, formatWorkoutLengthShort } from '@/lib/training';
 import { haptics } from '@/services/haptics';
 
 const PERIODS = [
@@ -50,6 +53,8 @@ export default function ProgressScreen() {
   };
   const title = isCurrent && period === 'week' ? 'Questa settimana' : formatPeriod(period, anchor);
   const { data: history } = useLiveQuery('progress-history', (database) => getWorkoutHistory(database), ['training']);
+  const { data: loads } = useLiveQuery(`progress-loads:${range.from}:${range.to}:${today}`, (database) => getLoadProgress(database, range.from, range.to, today), ['training']);
+  const [allLoads, setAllLoads] = useState(false);
   const { data: records } = useLiveQuery(`progress-records:${range.from}:${range.to}`, (database) => getPeriodRecords(database, range.from, range.to), ['training']);
 
   const workouts = history ?? [];
@@ -115,10 +120,77 @@ export default function ProgressScreen() {
           ) : null}
         </View>
 
+        {period === 'week' ? (
+          // Round 23, option B: seven dots in the colour of the day done, then the week's workouts.
+          <>
+            <WeekDots from={range.from} workouts={inside} today={today} onOpen={openDay} />
+            {inside.length > 0 ? (
+              <Chapter title="La settimana" line={howOften(period, totals.count, range.from, range.to, today)}>
+                <View>
+                  {[...inside].sort((a, b) => a.startedAt.localeCompare(b.startedAt)).map((workout, i) => (
+                    <WeekWorkout
+                      key={workout.id}
+                      workout={workout}
+                      divided={i > 0}
+                      onOpen={() => {
+                        haptics.selection();
+                        router.push({ pathname: '/training/session', params: { id: workout.id } });
+                      }}
+                    />
+                  ))}
+                </View>
+              </Chapter>
+            ) : null}
+          </>
+        ) : (
         <Chapter title="Costanza" line={totals.count > 0 ? `${howOften(period, totals.count, range.from, range.to, today)} · tocca un giorno` : howOften(period, totals.count, range.from, range.to, today)}>
           {period === 'year' ? <YearGrid workouts={inside} year={Number(range.from.slice(0, 4))} today={today} onOpen={openDay} /> : <DayGrid period={period} from={range.from} workouts={inside} today={today} onOpen={openDay} />}
           <Legend />
         </Chapter>
+        )}
+
+        {loads && loads.length > 0 ? (
+          // Round 23, board 5: the weight on each exercise, how much it grew and how often; each
+          // opens its chart of steps.
+          <Chapter title="Carichi" line="Il peso delle serie allenanti · tocca un esercizio">
+            <View>
+              {(allLoads ? loads : loads.slice(0, 6)).map((l, i) => {
+                const still = l.gain <= 0;
+                return (
+                  <Pressable
+                    key={l.exercise.id}
+                    onPress={() => {
+                      haptics.selection();
+                      router.push({ pathname: '/training/exercise', params: { id: l.exercise.id } });
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${names(l.exercise).title}, ${formatNumber(l.summary.current, 2)} chili, ${still ? loadPace(l.summary) : `più ${formatNumber(l.gain, 2)}`}`}
+                    style={({ pressed }) => [styles.loadRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.separator }, pressed && styles.pressed]}>
+                    <View style={styles.flex}>
+                      <AppText weight="600" numberOfLines={1}>
+                        {names(l.exercise).title}
+                      </AppText>
+                      <AppText variant="footnote" tone="textSecondary" numeric numberOfLines={1}>
+                        {`${formatNumber(l.summary.current, 2)} kg · ${loadPace(l.summary)}`}
+                      </AppText>
+                    </View>
+                    <AppText weight="700" numeric style={{ color: still ? theme.textSecondary : theme.accent }}>
+                      {still ? '=' : `+${formatNumber(l.gain, 2)} kg`}
+                    </AppText>
+                    <Icon name="chevron.right" size={13} tone="textTertiary" weight="semibold" />
+                  </Pressable>
+                );
+              })}
+            </View>
+            {loads.length > 6 ? (
+              <Pressable onPress={() => setAllLoads(!allLoads)} accessibilityRole="button" hitSlop={6}>
+                <AppText variant="subhead" weight="600" tone="accent">
+                  {allLoads ? 'Mostra meno' : `Tutti gli esercizi (${loads.length})`}
+                </AppText>
+              </Pressable>
+            ) : null}
+          </Chapter>
+        ) : null}
 
         {times.workout !== null ? (
           <Chapter title="Tempi" line="In media, in questo periodo">
@@ -254,6 +326,79 @@ function DayGrid({ period, from, workouts, today, onOpen }: { period: 'week' | '
   );
 }
 
+/**
+ * The week as seven dots, each filled with the colour of the day of the program done then (Push,
+ * Pull, Legs…), empty without a workout, today ringed. A day done opens it.
+ */
+function WeekDots({ from, workouts, today, onOpen }: { from: DateKey; workouts: readonly WorkoutSummary[]; today: DateKey; onOpen: (day: DateKey) => void }) {
+  const theme = useTheme();
+  const colors = useActivityColors();
+  return (
+    <View style={[styles.dots, { backgroundColor: theme.card }]}>
+      {weekOf(from).map((day) => {
+        const done = workouts.find((w) => w.date === day);
+        return (
+          <Pressable
+            key={day}
+            disabled={!done}
+            onPress={() => onOpen(day)}
+            accessibilityRole={done ? 'button' : undefined}
+            accessibilityLabel={`${formatWeekdayAbbr(day)} ${dayNumber(day)}: ${done ? done.name : 'nessun allenamento'}`}
+            style={({ pressed }) => [styles.dotCell, pressed && styles.pressed]}>
+            <AppText variant="caption" weight="600" tone={day === today ? 'accent' : 'textSecondary'}>
+              {formatWeekdayInitial(day)}
+            </AppText>
+            <View style={[styles.dot, { backgroundColor: done ? colors[dayColor(done.icon)] : theme.fill }, day === today && { borderWidth: 2, borderColor: theme.text }]} />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** One workout of the week: its day, its badge, how long and how many sets, its records. */
+function WeekWorkout({ workout, divided, onOpen }: { workout: WorkoutSummary; divided: boolean; onOpen: () => void }) {
+  const theme = useTheme();
+  const colors = useActivityColors();
+  const color = colors[dayColor(workout.icon)];
+  const seconds = (Date.parse(workout.endedAt) - Date.parse(workout.startedAt)) / 1000;
+  const sub = [Number.isFinite(seconds) && seconds > 0 ? formatWorkoutLengthShort(seconds) : null, `${workout.workSets} serie`].filter(Boolean).join(' · ');
+  return (
+    <Pressable
+      onPress={onOpen}
+      accessibilityRole="button"
+      accessibilityLabel={`${formatWeekdayAbbr(workout.date)} ${dayNumber(workout.date)}, ${workout.name}, ${sub}${workout.records > 0 ? `, ${workout.records} record` : ''}`}
+      style={({ pressed }) => [styles.weekRow, divided && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.separator }, pressed && styles.pressed]}>
+      <View style={styles.weekDate}>
+        <AppText variant="caption" weight="700" style={{ color }}>
+          {formatWeekdayAbbr(workout.date)}
+        </AppText>
+        <AppText variant="title3" weight="700" numeric>
+          {dayNumber(workout.date)}
+        </AppText>
+      </View>
+      <DayBadge icon={workout.icon} size={34} />
+      <View style={styles.flex}>
+        <AppText weight="600" numberOfLines={1}>
+          {workout.name}
+        </AppText>
+        <AppText variant="footnote" tone="textSecondary" numeric numberOfLines={1}>
+          {sub}
+        </AppText>
+      </View>
+      {workout.records > 0 ? (
+        <View style={styles.recordTag}>
+          <Icon name="trophy.fill" size={12} color={theme.ringCloser} />
+          <AppText variant="footnote" weight="600" numeric style={{ color: theme.ringCloser }}>
+            {String(workout.records)}
+          </AppText>
+        </View>
+      ) : null}
+      <Icon name="chevron.right" size={13} tone="textTertiary" weight="semibold" />
+    </Pressable>
+  );
+}
+
 const SQUARE = 12;
 const SQUARE_GAP = 3;
 
@@ -385,6 +530,13 @@ const styles = StyleSheet.create({
   chapter: { gap: Spacing.md, padding: Spacing.lg, borderRadius: Radius.lg, borderCurve: 'continuous' },
   pressed: { opacity: 0.6 },
   chart: { gap: Spacing.sm },
+  loadRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2 },
+  dots: { flexDirection: 'row', paddingVertical: Spacing.md, paddingHorizontal: Spacing.sm, borderRadius: Radius.lg, borderCurve: 'continuous' },
+  dotCell: { flex: 1, alignItems: 'center', gap: Spacing.xs },
+  dot: { width: 26, height: 26, borderRadius: 13 },
+  weekRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2 },
+  weekDate: { width: 36, alignItems: 'center' },
+  recordTag: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, alignSelf: 'stretch' },
   arrow: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.35 },

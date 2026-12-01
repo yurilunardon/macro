@@ -29,8 +29,8 @@ describe('computeMovement', () => {
     });
     // The gym is the Watch's (+156); volleyball, without it, is 300 kcal/h for 90 minutes.
     expect(m.items).toEqual([
-      { label: 'Pesi', kcal: 156, estimated: false },
-      { label: 'Pallavolo', kcal: 450, estimated: true },
+      { label: 'Pesi', kcal: 156, estimated: false, detail: '18:02–19:05 · il Watch ha misurato 312 kcal, coi pesi ne contiamo metà' },
+      { label: 'Pallavolo', kcal: 450, estimated: true, detail: '21:00 · 1 h 30 × 300 kcal all’ora, senza Watch. Lo cambi in Tipi di attività' },
     ]);
     expect(m.total).toBe(606);
     expect(m.estimated).toBe(true);
@@ -46,7 +46,7 @@ describe('computeMovement', () => {
       usual: 450,
       now,
     });
-    expect(m.items).toEqual([{ label: 'Più movimento del solito', kcal: 105, estimated: false }]);
+    expect(m.items).toEqual([{ label: 'Più movimento del solito', kcal: 105, estimated: false, detail: 'il Watch: 250 kcal attive più del solito, ne contiamo il 70% oltre 100' }]);
   });
 
   it('estimates a workout logged without the Watch from its length', () => {
@@ -59,7 +59,7 @@ describe('computeMovement', () => {
       usual: null,
       now,
     });
-    expect(m.items).toEqual([{ label: 'Pull', kcal: 300, estimated: true }]);
+    expect(m.items).toEqual([{ label: 'Pull', kcal: 300, estimated: true, detail: 'senza Watch: 1 h 30 × 200 kcal all’ora' }]);
   });
 });
 

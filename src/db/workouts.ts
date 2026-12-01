@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { todayKey, type DateKey } from '@/lib/dates';
 import { loadIncrement, type Muscle } from '@/lib/exercises';
+import { loadPoints, loadSummary, type LoadSummary } from '@/lib/loads';
 import {
   bestOneRepMax,
   dayIcon,
@@ -567,6 +568,36 @@ export async function getPeriodRecords(db: SQLiteDatabase, from: DateKey, to: Da
     if (before > 0 && now > before) records.push({ exercise, gain: now - before });
   }
   return records.sort((a, b) => b.gain - a.gain);
+}
+
+/**
+ * The exercises trained between two dates, with their weight as steps up to the end of the period
+ * (lib/loads) and how much it grew in the period, most trained first: Progressi's "Carichi".
+ */
+export async function getLoadProgress(
+  db: SQLiteDatabase,
+  from: DateKey,
+  to: DateKey,
+  today: DateKey,
+): Promise<{ exercise: Exercise; summary: LoadSummary; gain: number; sessions: number }[]> {
+  const rows = await db.getAllAsync<ExerciseRow & { n: number }>(
+    `SELECT ${EXERCISE_COLUMNS}, COUNT(DISTINCT w.id) AS n FROM workout_exercises we JOIN workouts w ON w.id = we.workout_id JOIN exercises e ON e.id = we.exercise_id
+     WHERE w.ended_at IS NOT NULL AND w.date BETWEEN ? AND ? GROUP BY e.id ORDER BY n DESC`,
+    from,
+    to,
+  );
+  const out: { exercise: Exercise; summary: LoadSummary; gain: number; sessions: number }[] = [];
+  for (const row of rows) {
+    const exercise = exerciseFromRow(row);
+    if (exercise.kind === 'time') continue;
+    const points = loadPoints((await getExerciseHistory(db, exercise.id)).filter((s) => s.date <= to));
+    const summary = loadSummary(points, to < today ? to : today);
+    if (!summary) continue;
+    // From the last weight before the period, or its first one.
+    const start = [...points].reverse().find((p) => p.date < from) ?? points.find((p) => p.date >= from);
+    out.push({ exercise, summary, gain: summary.current - (start?.kg ?? summary.current), sessions: row.n });
+  }
+  return out;
 }
 
 /** The last finished workout of the same day of the program before this one, to compare with. */

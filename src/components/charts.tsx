@@ -82,6 +82,77 @@ export function WeightChart({ points, from, to }: { points: readonly WeightPoint
   );
 }
 
+/**
+ * The weight on an exercise as steps (round 23, board 5, option C): flat while it stays, a step up
+ * when it grows, each step marked with how much. x follows the date, so long pauses show.
+ */
+export function LoadChart({ points }: { points: readonly WeightPoint[] }) {
+  const theme = useTheme();
+  const { width, onLayout } = useWidth();
+  const height = 190;
+  const pad = { top: 22, bottom: 24, left: 34, right: 14 };
+  if (points.length === 0) return <View onLayout={onLayout} style={{ height }} />;
+
+  const from = points[0].date;
+  const to = points[points.length - 1].date;
+  const values = points.map((p) => p.kg);
+  let min = Math.min(...values);
+  let max = Math.max(...values);
+  const air = Math.max(1, (max - min) * 0.12);
+  min -= air;
+  max += air;
+  const span = Math.max(1, daysBetween(from, to));
+  const plotW = Math.max(0, width - pad.left - pad.right);
+  const plotH = height - pad.top - pad.bottom;
+  const x = (date: DateKey) => pad.left + (daysBetween(from, date) / span) * plotW;
+  const y = (kg: number) => pad.top + (1 - (kg - min) / (max - min)) * plotH;
+  let line = '';
+  points.forEach((p, i) => {
+    line += i === 0 ? `M${x(p.date).toFixed(1)},${y(p.kg).toFixed(1)}` : `H${x(p.date).toFixed(1)}V${y(p.kg).toFixed(1)}`;
+  });
+  const end = `H${(pad.left + plotW).toFixed(1)}`;
+  const area = `${line}${end}V${pad.top + plotH}H${x(from).toFixed(1)}Z`;
+  const ups = points.flatMap((p, i) => (i > 0 && p.kg > points[i - 1].kg ? [{ ...p, by: p.kg - points[i - 1].kg }] : []));
+  // A label over each step while they have room; past a dozen, only the dots.
+  const labelled = ups.length <= 12;
+  const grid = [...new Set([max - air, (max + min) / 2, min + air].map((v) => Math.round(v * 2) / 2))];
+
+  return (
+    <View onLayout={onLayout} style={{ height }}>
+      {width > 0 ? (
+        <Svg width={width} height={height}>
+          {grid.map((v) => (
+            <Line key={v} x1={pad.left} x2={width - pad.right} y1={y(v)} y2={y(v)} stroke={theme.separator} strokeWidth={StyleSheet.hairlineWidth} />
+          ))}
+          {grid.map((v) => (
+            <SvgText key={`l${v}`} x={pad.left - 6} y={y(v) + 4} fontSize={11} fill={theme.textSecondary} textAnchor="end">
+              {formatNumber(v, 1)}
+            </SvgText>
+          ))}
+          <Path d={area} fill={theme.accent} opacity={0.12} />
+          <Path d={line + end} stroke={theme.accent} strokeWidth={2.5} fill="none" strokeLinejoin="round" />
+          {ups.map((u) => (
+            <Circle key={u.date} cx={x(u.date)} cy={y(u.kg)} r={4} fill={theme.accent} />
+          ))}
+          {labelled
+            ? ups.map((u) => (
+                <SvgText key={`t${u.date}`} x={x(u.date)} y={y(u.kg) - 9} fontSize={10} fontWeight="700" fill={theme.accent} textAnchor="middle">
+                  {`+${formatNumber(u.by, 2)}`}
+                </SvgText>
+              ))
+            : null}
+          <SvgText x={pad.left} y={height - 6} fontSize={11} fill={theme.textSecondary}>
+            {formatShortDate(from)}
+          </SvgText>
+          <SvgText x={width - pad.right} y={height - 6} fontSize={11} fill={theme.textSecondary} textAnchor="end">
+            {formatShortDate(to)}
+          </SvgText>
+        </Svg>
+      ) : null}
+    </View>
+  );
+}
+
 type DayBar = { date: DateKey; kcal: number; target: number };
 
 /**

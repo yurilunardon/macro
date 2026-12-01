@@ -17,7 +17,7 @@ import { addDays, daysBetween, formatDaySubtitle, formatDayTitle, formatLongDate
 import { countLabel, formatKcal, formatNumber } from '@/lib/format';
 import type { DayType } from '@/lib/goals';
 import { sameProduct } from '@/lib/links';
-import { MEALS, mealForClock, mealLabel, type MealKey } from '@/lib/meals';
+import { MEALS, mealForClock, mealForTime, mealLabel, type MealKey } from '@/lib/meals';
 import { buildDay, DEFAULT_WEIGH_IN, isoAt, type DayEntry } from '@/lib/plan';
 import { formatDose, supplementSymbol } from '@/lib/supplements';
 import { sumNutrients } from '@/lib/nutrition';
@@ -43,6 +43,11 @@ const FADE_IN = FadeIn.duration(180);
 // A short eased resize, no spring: the meals below must not bounce up and down.
 const MEAL_LAYOUT = LinearTransition.duration(220).easing(Easing.out(Easing.cubic));
 const ENTRY_OUT = FadeOut.duration(150);
+/** A dose taken at another meal leaves its old place and shows up in the new one, a beat later. */
+const DOSE_OUT = FadeOut.duration(160);
+const DOSE_IN = FadeIn.duration(280).delay(140);
+/** "a pranzo": the meal in the middle of a sentence. */
+const AT_MEAL: Record<MealKey, string> = { breakfast: 'a colazione', lunch: 'a pranzo', dinner: 'a cena', snack: 'negli spuntini' };
 // What sits on the right of a meal's name when it fills or empties, fading where it is.
 const MEAL_TOTAL_IN = FadeIn.duration(220).delay(120);
 const MEAL_TOTAL_OUT = FadeOut.duration(180);
@@ -118,6 +123,14 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
     ['food', 'settings', 'calendar'],
   );
   const loaded = data !== undefined;
+  // The doses that just changed meal (taken at another one): only they fade in where they land; the
+  // others appear with the page, as they always did.
+  const [doseMeals, setDoseMeals] = useState<{ from: typeof data; moved: ReadonlySet<string> }>({ from: data, moved: new Set() });
+  if (doseMeals.from !== data) {
+    const before = new Map((doseMeals.from?.doses ?? []).map((d) => [d.key, mealForClock(d.at)]));
+    const moved = new Set((data?.doses ?? []).filter((d) => before.has(d.key) && before.get(d.key) !== mealForClock(d.at)).map((d) => d.key));
+    setDoseMeals({ from: data, moved });
+  }
   // Read through a ref, so a new callback from the screen does not redraw the page.
   const readyRef = useRef(onReady);
   useEffect(() => {
@@ -213,8 +226,23 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
 
   const toggleDose = async (dose: SupplementDose) => {
     haptics.selection();
-    const at = dose.done ? undefined : date === today ? new Date().toISOString() : isoAt(date, dose.planned);
-    await setDoseTaken(db, dose.supplement.id, date, dose.index, !dose.done, at);
+    if (dose.done) {
+      await setDoseTaken(db, dose.supplement.id, date, dose.index, false, undefined);
+      return;
+    }
+    const now = new Date();
+    const planned = mealForClock(dose.planned);
+    // Taken today at another meal than planned (round 23, option C): when, in two buttons. "Adesso"
+    // moves it to this meal; the planned time leaves it where it was.
+    if (date === today && mealForTime(now) !== planned) {
+      Alert.alert(`Presa adesso, ${AT_MEAL[mealForTime(now)]}?`, `In programma era ${AT_MEAL[planned]}, alle ${dose.planned}.`, [
+        { text: `Alle ${dose.planned}`, onPress: () => void setDoseTaken(db, dose.supplement.id, date, dose.index, true, isoAt(date, dose.planned)) },
+        { text: 'Adesso', isPreferred: true, onPress: () => void setDoseTaken(db, dose.supplement.id, date, dose.index, true, now.toISOString()) },
+      ]);
+      return;
+    }
+    const at = date === today ? now.toISOString() : isoAt(date, dose.planned);
+    await setDoseTaken(db, dose.supplement.id, date, dose.index, true, at);
   };
 
   const copyEntryTo = async (entry: Entry) => {
@@ -331,15 +359,19 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
                     <AppText variant="footnote" tone="textSecondary" numeric>{` / ${formatKcal(targets.kcal)}`}</AppText>
                   </AppText>
                 </View>
-                <View>
+                <Pressable
+                  onPress={() => router.push({ pathname: '/day-calories', params: { date } })}
+                  accessibilityRole="button"
+                  accessibilityHint="Mostra da dove arrivano le calorie del giorno"
+                  style={({ pressed }) => pressed && styles.pressed}>
                   <AppText variant="caption" weight="600" tone="textSecondary">
-                    DAL MOVIMENTO
+                    {'DAL MOVIMENTO ›'}
                   </AppText>
                   <AppText variant="title" weight="700" numeric style={{ color: activityColors.pink }}>
                     {`+${formatKcal(data.plan.movement.total)}`}
                     <AppText variant="footnote" tone="textSecondary">{data.plan.movement.estimated ? ' kcal · stima' : ' kcal'}</AppText>
                   </AppText>
-                </View>
+                </Pressable>
               </View>
             </View>
             <MacroBars
@@ -504,7 +536,11 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
                 {data.doses
                   .filter((d) => mealForClock(d.at) === meal.key)
                   .map((dose) => (
-                    <Animated.View key={dose.key} layout={draining ? DRAIN_LAYOUT : MEAL_LAYOUT}>
+                    <Animated.View
+                      key={dose.key}
+                      entering={doseMeals.moved.has(dose.key) ? DOSE_IN : undefined}
+                      exiting={DOSE_OUT}
+                      layout={draining ? DRAIN_LAYOUT : MEAL_LAYOUT}>
                       <DoseRow dose={dose} interactive={interactive} onToggle={() => void toggleDose(dose)} />
                     </Animated.View>
                   ))}

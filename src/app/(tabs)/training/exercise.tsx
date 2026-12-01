@@ -4,7 +4,7 @@ import { ActivityIndicator, StyleSheet, Switch, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Card, ListGroup, Row, SectionTitle } from '@/components/card';
-import { WeightChart } from '@/components/charts';
+import { LoadChart } from '@/components/charts';
 import { confirmDestructive } from '@/components/prompt';
 import { RestPicker } from '@/components/rest-picker';
 import { ScreenScroll } from '@/components/screen';
@@ -15,9 +15,10 @@ import { getExerciseHistory } from '@/db/workouts';
 import { useExerciseNames } from '@/hooks/use-exercise-names';
 import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
-import { formatDayTitle } from '@/lib/dates';
+import { formatDayTitle, formatMonthName, monthOf } from '@/lib/dates';
 import { equipmentLabel, muscleLabel } from '@/lib/exercises';
 import { formatNumber } from '@/lib/format';
+import { loadPace, loadPoints, loadSummary } from '@/lib/loads';
 import { estimateOneRepMax, formatSet, isWorkSet } from '@/lib/training';
 
 
@@ -62,10 +63,7 @@ export default function ExerciseScreen({ sheet = false }: { sheet?: boolean }) {
     const e1rm = estimateOneRepMax(s.weight, s.reps) ?? 0;
     return e1rm > (top ? (estimateOneRepMax(top.weight, top.reps) ?? 0) : 0) ? s : top;
   }, null);
-  const points = [...sessions]
-    .reverse()
-    .filter((s) => s.oneRepMax !== null)
-    .map((s) => ({ date: s.date, kg: Math.round((s.oneRepMax ?? 0) * 10) / 10 }));
+  const loads = loadSummary(loadPoints(sessions), today);
   const rest = restFor(exercise);
 
   const editNote = () => router.push({ pathname: '/note-sheet', params: { kind: 'exercise', id: exercise.id, text: exercise.note ?? '' } });
@@ -104,18 +102,37 @@ export default function ExerciseScreen({ sheet = false }: { sheet?: boolean }) {
       </AppText>
 
       {exercise.kind !== 'time' ? (
+        // Round 23, board 5, option C: the weight used, as steps, each step up marked; then how many,
+        // how often and by how much.
         <Card style={styles.card}>
-          <View style={styles.stats}>
-            <Stat label="Massimale stimato" value={best > 0 ? `${formatNumber(best, 1)} kg` : '—'} />
-            <Stat label="Carico più alto" value={heaviest > 0 ? `${formatNumber(heaviest, 2)} kg` : '—'} />
-            <Stat label="Sedute" value={String(sessions.length)} />
-          </View>
-          {points.length > 1 ? (
-            <WeightChart points={points} from={points[0].date} to={points[points.length - 1].date} />
+          {loads ? (
+            <View>
+              <AppText variant="caption" weight="600" tone="textSecondary">
+                IL TUO CARICO
+              </AppText>
+              <View style={styles.hero}>
+                <AppText variant="display" weight="800" numeric style={styles.load}>
+                  {`${formatNumber(loads.current, 2)} kg`}
+                </AppText>
+                <AppText variant="headline" numeric style={{ color: loads.gain > 0 ? theme.accent : theme.textSecondary }}>
+                  {loads.gain > 0
+                    ? `+${formatNumber(loads.gain, 2)} da ${formatMonthName(monthOf(loads.points[0].date)).toLowerCase()}`
+                    : loadPace(loads)}
+                </AppText>
+              </View>
+            </View>
+          ) : null}
+          {loads && loads.points.length > 1 ? <LoadChart points={loads.points} /> : null}
+          {loads && loads.points.length > 1 ? (
+            <View style={styles.stats}>
+              <Stat label={loads.increases === 1 ? 'aumento' : 'aumenti'} value={String(loads.increases)} />
+              <Stat label="tra uno e l’altro" value={loads.everyDays !== null ? `${loads.everyDays} gg` : '—'} />
+              <Stat label="ogni volta" value={loads.step !== null ? `+${formatNumber(loads.step, 2)}` : '—'} />
+            </View>
           ) : null}
           {bestSet ? (
             <AppText variant="footnote" tone="textSecondary">
-              {`Serie migliore: ${formatSet(bestSet, exercise.kind)}. Massimale stimato (Epley).`}
+              {`Carico più alto ${formatNumber(heaviest, 2)} kg · massimale stimato ${formatNumber(best, 1)} kg (Epley), dalla serie ${formatSet(bestSet, exercise.kind)} · ${sessions.length} sedute.`}
             </AppText>
           ) : (
             <AppText variant="footnote" tone="textSecondary">
@@ -172,8 +189,9 @@ export default function ExerciseScreen({ sheet = false }: { sheet?: boolean }) {
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
+  const theme = useTheme();
   return (
-    <View style={styles.stat}>
+    <View style={[styles.stat, { backgroundColor: theme.fill }]}>
       <AppText variant="headline" numeric>
         {value}
       </AppText>
@@ -189,5 +207,7 @@ const styles = StyleSheet.create({
   subtitle: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.md },
   card: { gap: Spacing.lg },
   stats: { flexDirection: 'row', gap: Spacing.md },
-  stat: { flex: 1 },
+  stat: { flex: 1, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, borderRadius: 12, borderCurve: 'continuous' },
+  load: { fontSize: 34, lineHeight: 40 },
+  hero: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: Spacing.sm },
 });

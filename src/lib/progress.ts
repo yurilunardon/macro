@@ -77,7 +77,7 @@ export function compareCounts(now: number, before: number, range: Pick<PeriodRan
 
 /** How often so far: for a week the days out of seven, for longer the average per week up to today. */
 export function howOften(period: Period, count: number, from: DateKey, to: DateKey, today: DateKey): string {
-  if (period === 'week') return `${count} giorni su 7`;
+  if (period === 'week') return `${count} ${count === 1 ? 'giorno' : 'giorni'} su 7`;
   const end = today < to ? today : to;
   const days = daysBetween(from, end) + 1;
   const perWeek = count / Math.max(1, days / 7);
