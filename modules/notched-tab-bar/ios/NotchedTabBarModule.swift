@@ -276,7 +276,7 @@ struct LensLayer<CalendarButton: View>: View, Animatable {
       ZStack(alignment: .topLeading) {
         glass(LensShape(center: center, slot: slot, absorb: absorb))
           // Going into the button it stays whole most of the way, then is gone as it arrives.
-          .opacity(shown ? 1 : absorb > 0 ? 1 - absorb * absorb * absorb : 0)
+          .opacity(Double(shown ? 1 : absorb > 0 ? 1 - absorb * absorb * absorb : CGFloat(0)))
         button
           .position(x: width / 2, y: Metrics.fab / 2)
       }
