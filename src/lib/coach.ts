@@ -52,6 +52,23 @@ export type CoachSnapshot = {
     muscles: { name: string; sets: number; level: 'good' | 'low' | 'bad' }[];
   } | null;
   supplements: { name: string; dose: string; schedule: string; taken: number; due: number }[];
+  /**
+   * Apple Health, day by day, oldest first: the night ending that morning, the heart at rest, what
+   * moving added to the target; and the supplements taken the day before, with their time.
+   */
+  health?: {
+    date: DateKey;
+    sleepMinutes: number | null;
+    deepMinutes: number | null;
+    remMinutes: number | null;
+    awakeMinutes: number | null;
+    restingHr: number | null;
+    hrv: number | null;
+    steps: number | null;
+    activeKcal: number | null;
+    movement: number;
+    supplementsBefore: string[];
+  }[];
   coming: { date: DateKey; time: string | null; what: string }[];
   notes: CoachNote[];
 };
@@ -95,7 +112,12 @@ export function snapshotText(s: CoachSnapshot): string {
 
   if (s.targets?.training) {
     const t = (x: Targets) => `${ROUND(x.kcal)} kcal, P${ROUND(x.protein)} C${ROUND(x.carbs)} G${ROUND(x.fat)}`;
-    out.push('', `OBIETTIVI GIORNALIERI ATTUALI: ${s.targets.rest ? `allenamento ${t(s.targets.training)}; riposo ${t(s.targets.rest)}` : `tutti i giorni ${t(s.targets.training)}`}.`);
+    out.push(
+      '',
+      s.targets.rest
+        ? `OBIETTIVI: il giorno tranquillo ${t(s.targets.rest)}; ogni giorno si aggiunge il movimento (allenamenti del Watch al 70%, pesi al 50%, attività senza Watch stimate, giornate più attive del solito), tutto ai carboidrati. L’obiettivo di ogni giorno qui sotto lo include già.`
+        : `OBIETTIVI GIORNALIERI ATTUALI: tutti i giorni ${t(s.targets.training)}.`,
+    );
   }
 
   if (s.weights.length > 0) {
@@ -135,6 +157,25 @@ export function snapshotText(s: CoachSnapshot): string {
   if (s.supplements.length > 0) {
     out.push('', 'INTEGRATORI (presi / previsti negli ultimi 14 giorni):');
     for (const x of s.supplements) out.push(`- ${x.name} ${x.dose}, ${x.schedule}: ${x.taken}/${x.due}`);
+  }
+
+  if (s.health && s.health.some((h) => h.sleepMinutes !== null || h.restingHr !== null || h.activeKcal !== null)) {
+    const hm = (m: number | null) => (m === null ? '—' : `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, '0')}`);
+    out.push(
+      '',
+      'SALUTE DAL WATCH (per giorno: sonno della notte appena finita con fasi, battito a riposo, HRV, passi, calorie attive, quanto il movimento ha aggiunto all’obiettivo; poi gli integratori presi IL GIORNO PRIMA con l’ora). Puoi incrociare sonno, HRV e battito con integratori, allenamenti e calorie, ma come ipotesi: con pochi giorni non è una prova.',
+    );
+    for (const h of s.health) {
+      const parts = [
+        h.sleepMinutes !== null ? `sonno ${hm(h.sleepMinutes)} (profondo ${hm(h.deepMinutes)}, REM ${hm(h.remMinutes)}, sveglio ${hm(h.awakeMinutes)})` : null,
+        h.restingHr !== null ? `FC riposo ${ROUND(h.restingHr)}` : null,
+        h.hrv !== null ? `HRV ${ROUND(h.hrv)} ms` : null,
+        h.steps !== null ? `passi ${ROUND(h.steps)}` : null,
+        h.activeKcal !== null ? `attive ${ROUND(h.activeKcal)} kcal` : null,
+        h.movement > 0 ? `movimento +${ROUND(h.movement)}` : null,
+      ].filter(Boolean);
+      out.push(`- ${h.date.slice(5)}: ${parts.join(', ') || 'niente'}${h.supplementsBefore.length > 0 ? ` | il giorno prima: ${h.supplementsBefore.join(', ')}` : ''}`);
+    }
   }
 
   if (s.coming.length > 0) {

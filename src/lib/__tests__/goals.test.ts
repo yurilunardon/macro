@@ -34,14 +34,14 @@ describe('basalMetabolicRate', () => {
 
 describe('totalDailyEnergy', () => {
   it('multiplies by the activity factor', () => {
-    expect(totalDailyEnergy(profile, 30)).toBeCloseTo(1780 * 1.55);
+    expect(totalDailyEnergy(profile, 30)).toBeCloseTo(1780 * 1.4);
   });
 });
 
 describe('computeTargets', () => {
   it('derives kcal, protein, fat and carbs', () => {
     const t = computeTargets(profile, 2026);
-    expect(t.kcal).toBe(Math.round(1780 * 1.55));
+    expect(t.kcal).toBe(Math.round(1780 * 1.4));
     expect(t.protein).toBe(160);
     expect(t.fat).toBe(Math.round((t.kcal * 0.25) / 9));
     expect(t.carbs).toBe(Math.round((t.kcal - 160 * 4 - t.fat * 9) / 4));
@@ -50,7 +50,7 @@ describe('computeTargets', () => {
   it('applies the goal factor', () => {
     const maintain = computeTargets(profile, 2026).kcal;
     const lose = computeTargets({ ...profile, goal: 'lose' }, 2026).kcal;
-    expect(lose).toBe(Math.round(1780 * 1.55 * 0.8));
+    expect(lose).toBe(Math.round(1780 * 1.4 * 0.8));
     expect(lose).toBeLessThan(maintain);
   });
 

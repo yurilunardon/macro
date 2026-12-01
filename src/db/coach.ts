@@ -16,7 +16,8 @@ import {
   type ProfileFieldKey,
   type WorkoutForCoach,
 } from '@/lib/coach';
-import { addDays, daysFrom, type DateKey } from '@/lib/dates';
+import { addDays, daysFrom, toDateKey, type DateKey } from '@/lib/dates';
+import { sleepStage } from '@/lib/health';
 import { isWarmUp, muscleLabel } from '@/lib/exercises';
 import { dosesDue, formatDose, formatSchedule } from '@/lib/supplements';
 
@@ -124,8 +125,11 @@ export async function getCoachSnapshot(db: SQLiteDatabase, today: DateKey): Prom
       what: [o.dayId !== null ? calendar.dayNames.get(o.dayId) : null, o.title, o.note, types.get(o.typeId)].find((x) => x) ?? 'Attività',
     }));
 
+  const health = await getHealthDays(db, dates, plans, supplements);
+
   const now = new Date();
   return {
+    health,
     today,
     clock: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
     facts: facts ?? {},
@@ -288,4 +292,78 @@ async function markProposal(db: SQLiteDatabase, weekFrom: string, proposalId: st
     'coachWeeks',
     weeks.map((w) => (w.from === weekFrom ? { ...w, proposals: w.proposals.map((p) => (p.id === proposalId ? { ...p, applied } : p)) } : w)),
   );
+}
+
+/** Apple Health and the supplements, per day, for the coach to read side by side. */
+async function getHealthDays(
+  db: SQLiteDatabase,
+  dates: readonly DateKey[],
+  plans: Map<DateKey, { movement: { total: number } | null }>,
+  supplements: readonly { id: number; name: string }[],
+): Promise<NonNullable<CoachSnapshot['health']>> {
+  if (dates.length === 0) return [];
+  const from = new Date(`${addDays(dates[0], -1)}T12:00:00`).toISOString();
+  const [rows, doses] = await Promise.all([
+    db.getAllAsync<{ kind: string; start: string; end: string; value: number | null; text: string }>(
+      `SELECT kind, start, end, value, text FROM health_samples
+       WHERE kind IN ('sleep', 'resting_heart_rate', 'hrv', 'steps', 'active_energy') AND end >= ?`,
+      from,
+    ),
+    db.getAllAsync<{ supplement_id: number; date: string; taken_at: string }>(
+      'SELECT supplement_id, date, taken_at FROM supplement_doses WHERE date BETWEEN ? AND ? ORDER BY taken_at',
+      addDays(dates[0], -1),
+      dates[dates.length - 1],
+    ),
+  ]);
+  const names = new Map(supplements.map((x) => [x.id, x.name]));
+  const day = (iso: string) => toDateKey(new Date(iso));
+  return dates.map((date) => {
+    let sleep = 0, deep = 0, rem = 0, awake = 0, hasSleep = false;
+    let steps = 0, active = 0, hasSteps = false, hasActive = false;
+    const rhr: number[] = [];
+    const hrv: number[] = [];
+    for (const r of rows) {
+      if (r.kind === 'sleep') {
+        // The night belongs to the morning it ends.
+        if (day(r.end) !== date) continue;
+        const minutes = (Date.parse(r.end) - Date.parse(r.start)) / 60_000;
+        const stage = sleepStage(r.text);
+        if (stage === 'awake') awake += minutes;
+        else if (stage && stage !== 'inBed') {
+          hasSleep = true;
+          sleep += minutes;
+          if (stage === 'deep') deep += minutes;
+          if (stage === 'rem') rem += minutes;
+        }
+        continue;
+      }
+      if (day(r.start) !== date || r.value === null) continue;
+      if (r.kind === 'resting_heart_rate') rhr.push(r.value);
+      else if (r.kind === 'hrv') hrv.push(r.value);
+      else if (r.kind === 'steps') {
+        steps += r.value;
+        hasSteps = true;
+      } else if (r.kind === 'active_energy') {
+        active += r.value;
+        hasActive = true;
+      }
+    }
+    const before = addDays(date, -1);
+    const avg = (xs: number[]) => (xs.length > 0 ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+    return {
+      date,
+      sleepMinutes: hasSleep ? sleep : null,
+      deepMinutes: hasSleep ? deep : null,
+      remMinutes: hasSleep ? rem : null,
+      awakeMinutes: hasSleep ? awake : null,
+      restingHr: avg(rhr),
+      hrv: avg(hrv),
+      steps: hasSteps ? steps : null,
+      activeKcal: hasActive ? active : null,
+      movement: plans.get(date)?.movement?.total ?? 0,
+      supplementsBefore: doses
+        .filter((d) => d.date === before)
+        .map((d) => `${names.get(d.supplement_id) ?? 'integratore'} ${new Date(d.taken_at).toTimeString().slice(0, 5)}`),
+    };
+  });
 }

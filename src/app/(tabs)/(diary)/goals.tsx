@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Switch, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Button } from '@/components/button';
@@ -15,7 +15,6 @@ import { getDayPlans, getTrainingSettings, setTrainingSettings, type TrainingSet
 import { getDailyTotals } from '@/db/entries';
 import { useLiveQuery } from '@/db/live';
 import { getSetting, getTargets, setSetting } from '@/db/settings';
-import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
 import { lastDays } from '@/lib/dates';
 import { estimateExpenditure } from '@/lib/expenditure';
@@ -26,7 +25,6 @@ import {
   ageInYear,
   basalMetabolicRate,
   computeTargets,
-  deriveRestTargets,
   parseProfile,
   parseTargets,
   targetsFromExpenditure,
@@ -98,15 +96,13 @@ function GoalsForm({
 }) {
   const db = useSQLiteContext();
   const router = useRouter();
-  const theme = useTheme();
   const year = new Date().getFullYear();
   const [pf, setPf] = useState<ProfileFields>(() => profileFields(profile, latestWeight));
-  const [tf, setTf] = useState<TargetFields>(() => targetFields(targets));
+  // One set of numbers: the quiet day, what moving adds goes on top of it each day.
+  const [tf, setTf] = useState<TargetFields>(() => targetFields(training.restTargets ?? targets));
   const [showProfileErrors, setShowProfileErrors] = useState(false);
   const [showTargetErrors, setShowTargetErrors] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [split, setSplit] = useState(training.restTargets !== null);
-  const [rf, setRf] = useState<TargetFields>(() => targetFields(training.restTargets ?? deriveRestTargets(targets)));
 
   const parsedProfile = parseProfile(pf, year);
   const parsedTargets = parseTargets(tf);
@@ -115,9 +111,6 @@ function GoalsForm({
   const pInvalid = (key: 'birthYear' | 'heightCm' | 'weightKg' | 'proteinPerKg' | 'fatPercent') =>
     showProfileErrors && parsedProfile.invalid.has(key);
   const tInvalid = (key: keyof Targets) => showTargetErrors && parsedTargets.invalid.has(key);
-  const parsedRest = parseTargets(rf);
-  const setR = (key: keyof TargetFields) => (value: string) => setRf((f) => ({ ...f, [key]: value }));
-  const rInvalid = (key: keyof Targets) => showTargetErrors && split && parsedRest.invalid.has(key);
 
   const energy = parsedProfile.profile
     ? {
@@ -135,26 +128,18 @@ function GoalsForm({
     setShowProfileErrors(true);
     if (!parsedProfile.profile) return;
     haptics.selection();
-    const computed = computeTargets(parsedProfile.profile, year);
-    setTf(targetFields(computed));
-    setRf(targetFields(deriveRestTargets(computed)));
-  };
-
-  const toggleSplit = (enabled: boolean) => {
-    setSplit(enabled);
-    // Start rest days from the training targets typed so far.
-    if (enabled && parsedTargets.targets) setRf(targetFields(deriveRestTargets(parsedTargets.targets)));
+    setTf(targetFields(computeTargets(parsedProfile.profile, year)));
   };
 
   const save = async () => {
     setShowTargetErrors(true);
     if (!parsedTargets.targets) return;
-    if (split && !parsedRest.targets) return;
     setSaving(true);
     try {
+      // Saved as the rest day too: that is what turns on the movement on top (db/days).
       await setSetting(db, 'targets', parsedTargets.targets);
       await setTrainingSettings(db, {
-        restTargets: split ? parsedRest.targets : null,
+        restTargets: parsedTargets.targets,
         trainingWeekdays: training.trainingWeekdays,
       });
       if (parsedProfile.profile) await setSetting(db, 'profile', parsedProfile.profile);
@@ -187,7 +172,7 @@ function GoalsForm({
         <FieldRow label="Peso" value={pf.weightKg} onChangeText={setP('weightKg')} placeholder="75" suffix="kg" numeric invalid={pInvalid('weightKg')} />
       </ListGroup>
 
-      <SectionTitle>Attività</SectionTitle>
+      <SectionTitle>La giornata, senza allenamenti</SectionTitle>
       <ListGroup>
         {ACTIVITY_LEVELS.map((a) => (
           <Row
@@ -243,11 +228,10 @@ function GoalsForm({
         onUse={(computed) => {
           haptics.selection();
           setTf(targetFields(computed));
-          setRf(targetFields(deriveRestTargets(computed)));
         }}
       />
 
-      <SectionTitle>{split ? 'Giorni di allenamento' : 'Obiettivi giornalieri'}</SectionTitle>
+      <SectionTitle>Il giorno tranquillo</SectionTitle>
       <ListGroup>
         <FieldRow label="Calorie" value={tf.kcal} onChangeText={setT('kcal')} suffix="kcal" numeric invalid={tInvalid('kcal')} />
         <FieldRow label="Proteine" value={tf.protein} onChangeText={setT('protein')} suffix="g" numeric invalid={tInvalid('protein')} />
@@ -259,49 +243,11 @@ function GoalsForm({
       ) : null}
 
       <SectionTitle>Allenamento e riposo</SectionTitle>
-      <ListGroup>
-        <Row
-          title="Obiettivi diversi nei giorni di riposo"
-          chevron={false}
-          detail={
-            <Switch
-              value={split}
-              onValueChange={toggleSplit}
-              trackColor={{ true: theme.accent }}
-              accessibilityLabel="Obiettivi diversi nei giorni di riposo"
-            />
-          }
-        />
-      </ListGroup>
-      {split ? (
-        <>
-          <SectionFooter>
-            I giorni li prende dal Calendario. Allenamento: quando registri un allenamento, o c’è una scheda o
-            un’attività in programma da oggi in poi. Una scheda in programma ma non fatta, passato il giorno, conta
-            come riposo. Nel Diario puoi sempre cambiare un giorno a mano.
-          </SectionFooter>
-
-          <SectionTitle>Giorni di riposo</SectionTitle>
-          <ListGroup>
-            <FieldRow label="Calorie" value={rf.kcal} onChangeText={setR('kcal')} suffix="kcal" numeric invalid={rInvalid('kcal')} />
-            <FieldRow label="Proteine" value={rf.protein} onChangeText={setR('protein')} suffix="g" numeric invalid={rInvalid('protein')} />
-            <FieldRow label="Carboidrati" value={rf.carbs} onChangeText={setR('carbs')} suffix="g" numeric invalid={rInvalid('carbs')} />
-            <FieldRow label="Grassi" value={rf.fat} onChangeText={setR('fat')} suffix="g" numeric invalid={rInvalid('fat')} />
-          </ListGroup>
-          <SectionFooter>
-            Di solito meno carboidrati, stesse proteine e grassi.
-          </SectionFooter>
-          <View style={styles.button}>
-            <Button
-              title="Riposo = allenamento −15%"
-              variant="tinted"
-              compact
-              disabled={!parsedTargets.targets}
-              onPress={() => parsedTargets.targets && setRf(targetFields(deriveRestTargets(parsedTargets.targets)))}
-            />
-          </View>
-        </>
-      ) : null}
+      <SectionFooter>
+        Un giorno senza allenamenti. Il movimento si aggiunge da solo ogni giorno: gli allenamenti del Watch al 70% (i pesi
+        al 50%), le attività senza Watch con le loro calorie all’ora, una giornata più attiva del solito. Le calorie in più
+        vanno ai carboidrati.
+      </SectionFooter>
 
       <View style={styles.button}>
         <Button title="Salva obiettivi" onPress={() => void save()} loading={saving} />
@@ -332,10 +278,14 @@ function RealExpenditure({
     ]);
     const eaten = new Map(totals.map((t) => [t.date, t.kcal]));
     const intake = days.map((date) => ({ date, kcal: eaten.get(date) ?? 0, target: plans.get(date)?.targets.kcal ?? 0 }));
-    return { result: estimateExpenditure(intake, weights, today), latest: latest?.kg ?? null };
+    // What the weeks burnt includes the workouts; the quiet day is that less what moving added on average.
+    const moved = days.map((date) => plans.get(date)?.movement?.total ?? 0);
+    const averageMovement = moved.reduce((a, b) => a + b, 0) / days.length;
+    return { result: estimateExpenditure(intake, weights, today), latest: latest?.kg ?? null, averageMovement };
   }, ['food', 'body', 'settings']);
   if (!data) return null;
-  const { result, latest } = data;
+  const { result, latest, averageMovement } = data;
+  const quiet = result.ok ? Math.round(result.estimate.tdee - averageMovement) : 0;
 
   return (
     <>
@@ -352,6 +302,7 @@ function RealExpenditure({
               </AppText>
             </View>
             <AppText variant="footnote" tone="textSecondary" numeric>
+              {`Di questi, in media ${formatKcal(averageMovement)} kcal al giorno sono venute dal movimento: il giorno tranquillo vale circa ${formatKcal(quiet)} kcal. `}
               {`Ultime 4 settimane: hai mangiato in media ${formatKcal(result.estimate.averageIntake)} kcal (${result.estimate.loggedDays} giorni completi) e il peso è cambiato di ${result.estimate.weeklyChange >= 0 ? '+' : '−'}${formatNumber(Math.abs(result.estimate.weeklyChange), 2)} kg a settimana (${result.estimate.weighIns} pesate).`}
             </AppText>
             <Button
@@ -361,7 +312,7 @@ function RealExpenditure({
               disabled={latest === null}
               onPress={() =>
                 latest !== null &&
-                onUse(targetsFromExpenditure(result.estimate.tdee, latest, profile ?? { goal: 'maintain', proteinPerKg: 2, fatPercent: 25 }))
+                onUse(targetsFromExpenditure(quiet, latest, profile ?? { goal: 'maintain', proteinPerKg: 2, fatPercent: 25 }))
               }
             />
           </>

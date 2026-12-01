@@ -26,12 +26,16 @@ export type Targets = {
 
 export const DEFAULT_TARGETS: Targets = { kcal: 2000, protein: 120, carbs: 240, fat: 60 };
 
+/**
+ * The day without workouts: the workouts and the activities are added each day by what moving
+ * adds (lib/movement), so counting them here as well would count them twice.
+ */
 export const ACTIVITY_LEVELS: readonly { key: ActivityLevel; label: string; detail: string; factor: number }[] = [
-  { key: 'sedentary', label: 'Sedentario', detail: 'Lavoro da seduto, poco movimento', factor: 1.2 },
-  { key: 'light', label: 'Leggero', detail: 'Allenamento 1–3 volte a settimana', factor: 1.375 },
-  { key: 'moderate', label: 'Moderato', detail: 'Allenamento 3–5 volte a settimana', factor: 1.55 },
-  { key: 'active', label: 'Intenso', detail: 'Allenamento 6–7 volte a settimana', factor: 1.725 },
-  { key: 'very_active', label: 'Molto intenso', detail: 'Lavoro fisico e allenamento quotidiano', factor: 1.9 },
+  { key: 'sedentary', label: 'Seduto quasi sempre', detail: 'Ufficio, studio, auto', factor: 1.2 },
+  { key: 'light', label: 'Un po’ in piedi', detail: 'Qualche ora in movimento', factor: 1.3 },
+  { key: 'moderate', label: 'Spesso in piedi', detail: 'Negozio, casa, tanti passi', factor: 1.4 },
+  { key: 'active', label: 'Lavoro attivo', detail: 'Cammini o porti pesi gran parte del giorno', factor: 1.55 },
+  { key: 'very_active', label: 'Lavoro fisico', detail: 'Cantiere, magazzino, campi', factor: 1.7 },
 ];
 
 export const GOAL_TYPES: readonly { key: GoalType; label: string; factor: number }[] = [
