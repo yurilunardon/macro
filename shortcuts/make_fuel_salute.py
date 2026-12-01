@@ -4,10 +4,10 @@ Builds "Fuel Salute", the shortcut that reads Apple Health and hands it to Fuel 
 
     python3 shortcuts/make_fuel_salute.py <bundle id as SideStore installed Fuel> <team id> [out]
 
-Each block finds one kind of Health sample over the last day(s), writes one line per sample,
-"kind|start|end|value" with ISO 8601 dates, and adds it to the variable "Fuel"; at the end the
-lines go to Fuel in one call ("Invia dati di Salute a Fuel", Dato = Altro). See
-src/lib/health.ts (splitByKind, parseHealthSamples) for how the app reads them.
+Each block finds one kind of Health sample over the last day(s), reads the start, end and value
+of all of them at once with "Get Details of Health Sample" (a list each: no Repeat, which took
+minutes over a day of heart beats) and sends the three lists to Fuel ("Invia elenchi di Salute a
+Fuel", needs Fuel 1.8.18). See src/lib/health.ts (samplesFromLists).
 
 The Health picker labels follow the observed English ones (Steps, Sleep, Active Calories,
 Walking + Running Distance, Exercise Minutes); the others are the Health app's names and may need
@@ -52,7 +52,7 @@ def uid():
     return str(uuid.uuid4()).upper()
 
 
-def repeat_item(prop, date=False):
+def _unused_repeat_item(prop, date=False):
     agg = [{'PropertyName': prop, 'Type': 'WFPropertyVariableAggrandizement'}]
     if date:
         agg.append(dict(ISO))
@@ -72,9 +72,13 @@ def token_string(parts):
     return {'Value': {'attachmentsByRange': attachments, 'string': text}, 'WFSerializationType': 'WFTextTokenString'}
 
 
-def find_block(label, kind, days):
+def attach(name, output_uuid):
+    return {'Value': {'OutputName': name, 'OutputUUID': output_uuid, 'Type': 'ActionOutput'}, 'WFSerializationType': 'WFTextTokenAttachment'}
+
+
+def find_block(label, kind, days, app):
+    """Find the samples, read their three details as lists (no loop), send them to Fuel."""
     find_id = uid()
-    group = uid()
     find = {
         'WFWorkflowActionIdentifier': 'is.workflow.actions.filter.health.quantity',
         'WFWorkflowActionParameters': {
@@ -101,46 +105,30 @@ def find_block(label, kind, days):
             },
         },
     }
-    start = {
-        'WFWorkflowActionIdentifier': 'is.workflow.actions.repeat.each',
-        'WFWorkflowActionParameters': {
-            'GroupingIdentifier': group,
-            'WFControlFlowMode': 0,
-            'WFInput': {
-                'Value': {'OutputName': 'Health Samples', 'OutputUUID': find_id, 'Type': 'ActionOutput'},
-                'WFSerializationType': 'WFTextTokenAttachment',
-            },
-        },
-    }
-    line_id = uid()
-    line = {
-        'WFWorkflowActionIdentifier': 'is.workflow.actions.gettext',
-        'WFWorkflowActionParameters': {
-            'UUID': line_id,
-            'WFTextActionText': token_string([
-                f'{kind}|', repeat_item('Start Date', True), '|', repeat_item('End Date', True), '|', repeat_item('Value'),
-            ]),
-        },
-    }
-    add = {
-        'WFWorkflowActionIdentifier': 'is.workflow.actions.appendvariable',
-        'WFWorkflowActionParameters': {
-            'WFVariableName': 'Fuel',
-            'WFInput': {
-                'Value': {'OutputName': 'Text', 'OutputUUID': line_id, 'Type': 'ActionOutput'},
-                'WFSerializationType': 'WFTextTokenAttachment',
-            },
-        },
-    }
     note = {
         'WFWorkflowActionIdentifier': 'is.workflow.actions.comment',
-        'WFWorkflowActionParameters': {'WFCommentActionText': f'{label}: one line per sample, "{kind}|start|end|value", added to Fuel.'},
+        'WFWorkflowActionParameters': {'WFCommentActionText': f'{label}: the last {days} day(s), start, end and value of every sample, to Fuel as {kind}.'},
     }
-    end = {
-        'WFWorkflowActionIdentifier': 'is.workflow.actions.repeat.each',
-        'WFWorkflowActionParameters': {'GroupingIdentifier': group, 'UUID': uid(), 'WFControlFlowMode': 2},
+    details = []
+    ids = {}
+    for prop in ('Start Date', 'End Date', 'Value'):
+        ids[prop] = uid()
+        details.append({
+            'WFWorkflowActionIdentifier': 'is.workflow.actions.properties.health.quantity',
+            'WFWorkflowActionParameters': {'UUID': ids[prop], 'WFContentItemPropertyName': prop, 'WFInput': attach('Health Samples', find_id)},
+        })
+    send = {
+        'WFWorkflowActionIdentifier': f"{app['BundleIdentifier']}.SendHealthListsToFuel",
+        'WFWorkflowActionParameters': {
+            'AppIntentDescriptor': {**app, 'AppIntentIdentifier': 'SendHealthListsToFuel'},
+            'UUID': uid(),
+            'kind': kind,
+            'starts': attach('Start Date', ids['Start Date']),
+            'ends': attach('End Date', ids['End Date']),
+            'values': attach('Value', ids['Value']),
+        },
     }
-    return [find, note, start, line, add, end]
+    return [note, find, *details, send]
 
 
 def build(bundle, team):
@@ -148,31 +136,9 @@ def build(bundle, team):
         'WFWorkflowActionIdentifier': 'is.workflow.actions.comment',
         'WFWorkflowActionParameters': {'WFCommentActionText': 'Fuel Salute: reads Apple Health and sends it to Fuel. Run by the automations after a Watch workout, in the morning and in the evening. If a Find Health Samples shows an empty Type, pick it again.'},
     }]
+    app = {'BundleIdentifier': bundle, 'Name': 'Fuel', 'TeamIdentifier': team}
     for label, kind, days in KINDS:
-        actions += find_block(label, kind, days)
-    combine_id = uid()
-    actions.append({
-        'WFWorkflowActionIdentifier': 'is.workflow.actions.text.combine',
-        'WFWorkflowActionParameters': {
-            'UUID': combine_id,
-            'WFTextSeparator': 'New Lines',
-            'text': {'Value': {'Type': 'Variable', 'VariableName': 'Fuel'}, 'WFSerializationType': 'WFTextTokenAttachment'},
-        },
-    })
-    actions.append({
-        'WFWorkflowActionIdentifier': f'{bundle}.SendHealthToFuel',
-        'WFWorkflowActionParameters': {
-            'AppIntentDescriptor': {
-                'AppIntentIdentifier': 'SendHealthToFuel',
-                'BundleIdentifier': bundle,
-                'Name': 'Fuel',
-                'TeamIdentifier': team,
-            },
-            'UUID': uid(),
-            'kind': 'other',
-            'samples': token_string([{'OutputName': 'Combined Text', 'OutputUUID': combine_id, 'Type': 'ActionOutput'}]),
-        },
-    })
+        actions += find_block(label, kind, days, app)
     return {
         'WFQuickActionSurfaces': [],
         'WFWorkflowActions': actions,

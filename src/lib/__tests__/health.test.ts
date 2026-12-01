@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseHealthDate, parseHealthNumber, parseHealthSamples, sleepStage, splitByKind } from '../health';
+import { parseHealthDate, parseHealthNumber, parseHealthSamples, samplesFromLists, sleepStage, splitByKind } from '../health';
 
 describe('parseHealthSamples', () => {
   it('reads start|end|value lines, with or without units', () => {
@@ -43,5 +43,16 @@ describe('splitByKind', () => {
     const parts = splitByKind('heart_rate|2026-12-01T10:00:00Z|2026-12-01T10:00:00Z|120\nsteps|2026-12-01T10:00:00Z|2026-12-01T11:00:00Z|1.200\n2026-12-01T10:00:00Z|2026-12-01T10:00:00Z|5', 'other');
     expect([...parts.keys()]).toEqual(['heart_rate', 'steps', 'other']);
     expect(parseHealthSamples(parts.get('steps')!, true).samples[0].value).toBe(1200);
+  });
+});
+
+describe('samplesFromLists', () => {
+  it('zips starts, ends and values, in order', () => {
+    const s = samplesFromLists(['2026-12-01T10:00:00Z', '2026-12-01T10:00:05Z', 'bad'], [], ['120', '125.5', '1'], false);
+    expect(s.map((x) => [x.start, x.end, x.value])).toEqual([
+      ['2026-12-01T10:00:00.000Z', '2026-12-01T10:00:00.000Z', 120],
+      ['2026-12-01T10:00:05.000Z', '2026-12-01T10:00:05.000Z', 125.5],
+    ]);
+    expect(samplesFromLists(['2026-12-01T01:00:00Z'], ['2026-12-01T01:30:00Z'], ['REM'])[0]).toMatchObject({ value: null, text: 'REM' });
   });
 });

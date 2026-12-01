@@ -165,3 +165,25 @@ export function splitByKind(text: string, fallback: HealthKind): Map<HealthKind,
   }
   return new Map([...out].map(([k, lines]) => [k, lines.join('\n')]));
 }
+
+/**
+ * The samples as three lists in the same order, as the fast action sends them: ISO dates and the
+ * values as text. A missing end is the start: a sample at one moment.
+ */
+export function samplesFromLists(starts: unknown[], ends: unknown, values: unknown, whole = false): HealthSample[] {
+  const endList = Array.isArray(ends) ? ends : [];
+  const valueList = Array.isArray(values) ? values : [];
+  const out: HealthSample[] = [];
+  starts.forEach((s, i) => {
+    const start = typeof s === 'string' ? parseHealthDate(s) : null;
+    const e = endList[i];
+    const end = typeof e === 'string' ? parseHealthDate(e) : start;
+    if (!start || !end) return;
+    const v = valueList[i];
+    const valueText = typeof v === 'number' ? String(v) : typeof v === 'string' ? v : '';
+    const value = parseHealthNumber(valueText, whole);
+    const words = valueText.replace(/^\s*-?[\d.,]+\s*/, '').trim();
+    out.push({ start: start.toISOString(), end: end.toISOString(), value, text: words === '' ? null : words });
+  });
+  return out;
+}

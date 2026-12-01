@@ -2,7 +2,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { saveHealthSamples } from '@/db/health';
-import { HEALTH_KINDS, isHealthKind, parseHealthSamples, splitByKind } from '@/lib/health';
+import { HEALTH_KINDS, isHealthKind, parseHealthSamples, samplesFromLists, splitByKind } from '@/lib/health';
 
 /**
  * What Shortcuts left for the app (plugins/health-intents/FuelHealthIntents.swift writes one file
@@ -24,8 +24,11 @@ export async function importHealthInbox(db: SQLiteDatabase): Promise<{ files: nu
   entries.sort((x, y) => x.name.localeCompare(y.name));
   for (const file of entries) {
     try {
-      const payload = JSON.parse(file.textSync()) as { kind?: unknown; samples?: unknown };
-      if (isHealthKind(payload.kind) && typeof payload.samples === 'string') {
+      const payload = JSON.parse(file.textSync()) as { kind?: unknown; samples?: unknown; starts?: unknown; ends?: unknown; values?: unknown };
+      if (isHealthKind(payload.kind) && Array.isArray(payload.starts)) {
+        const samples = samplesFromLists(payload.starts, payload.ends, payload.values, HEALTH_KINDS[payload.kind].whole ?? false);
+        added += await saveHealthSamples(db, payload.kind, samples);
+      } else if (isHealthKind(payload.kind) && typeof payload.samples === 'string') {
         for (const [kind, text] of splitByKind(payload.samples, payload.kind)) {
           const { samples } = parseHealthSamples(text, HEALTH_KINDS[kind].whole ?? false);
           added += await saveHealthSamples(db, kind, samples);

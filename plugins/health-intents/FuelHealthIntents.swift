@@ -76,9 +76,44 @@ struct SendHealthToFuel: AppIntent {
   }
 }
 
+/// The fast way: the samples as three lists, as "Get Details of Health Sample" gives them for the
+/// whole result of "Find Health Samples" at once. No loop in the shortcut: thousands of heart beats
+/// in a second. Dates arrive as dates, so no format can be wrong.
+struct SendHealthListsToFuel: AppIntent {
+  static var title: LocalizedStringResource = "Invia elenchi di Salute a Fuel"
+  static var description = IntentDescription(
+    "Passa a Fuel i campioni di un dato di Salute come tre elenchi: inizi, fini e valori, nello stesso ordine.")
+  static var openAppWhenRun: Bool = false
+
+  @Parameter(title: "Dato") var kind: FuelHealthKind
+  @Parameter(title: "Inizi") var starts: [Date]
+  @Parameter(title: "Fini") var ends: [Date]?
+  @Parameter(title: "Valori") var values: [String]
+
+  static var parameterSummary: some ParameterSummary {
+    Summary("Invia \(\.$kind) a Fuel") {
+      \.$starts
+      \.$ends
+      \.$values
+    }
+  }
+
+  func perform() async throws -> some IntentResult & ReturnsValue<Int> {
+    let iso = ISO8601DateFormatter()
+    try HealthInbox.write([
+      "kind": kind.rawValue,
+      "starts": starts.map { iso.string(from: $0) },
+      "ends": (ends ?? []).map { iso.string(from: $0) },
+      "values": values,
+      "receivedAt": iso.string(from: Date()),
+    ])
+    return .result(value: starts.count)
+  }
+}
+
 /// Files waiting for the app, one per call.
 enum HealthInbox {
-  static func write(_ payload: [String: String]) throws {
+  static func write(_ payload: [String: Any]) throws {
     let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
     let folder = documents.appendingPathComponent("health-inbox", isDirectory: true)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
