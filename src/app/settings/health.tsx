@@ -1,5 +1,5 @@
 import { useSQLiteContext } from 'expo-sqlite';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
@@ -13,6 +13,8 @@ import { formatNumber } from '@/lib/format';
 import { HEALTH_KINDS, sleepStage } from '@/lib/health';
 import { haptics } from '@/services/haptics';
 import { importHealthInbox } from '@/services/health-inbox';
+import { connectHealthKit, healthKitFailure, healthKitState, syncHealthKit, type HealthKitState } from '@/services/healthkit';
+import { AppText } from '@/components/app-text';
 
 const ORDER = Object.keys(HEALTH_KINDS) as (keyof typeof HEALTH_KINDS)[];
 
@@ -42,15 +44,39 @@ export default function HealthScreen() {
   const db = useSQLiteContext();
   const { data } = useLiveQuery('health-status', getHealthStatus, ['body']);
   const [busy, setBusy] = useState(false);
+  const [direct, setDirect] = useState<HealthKitState | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  useEffect(() => {
+    void healthKitState(db).then(setDirect);
+  }, [db]);
+
+  // Straight from Health: Health asks once what Fuel may read, then everything comes by itself.
+  const connect = async () => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await connectHealthKit(db);
+      setDirect('connected');
+      const added = await syncHealthKit(db);
+      haptics.success();
+      toast.show(added > 0 ? `${added} dati da Salute` : 'Collegato a Salute', 'heart.fill');
+    } catch (e) {
+      setFailure(healthKitFailure(e));
+      haptics.error();
+    } finally {
+      setBusy(false);
+    }
+  };
   const byKind = new Map((data ?? []).map((s) => [s.kind, s]));
   const arrived = ORDER.filter((k) => byKind.has(k));
 
   const readNow = async () => {
     setBusy(true);
     try {
-      const { files, added } = await importHealthInbox(db);
+      const { added } = await importHealthInbox(db);
+      const fromHealth = direct === 'connected' ? await syncHealthKit(db) : 0;
       haptics.success();
-      toast.show(files === 0 ? 'Niente di nuovo da Comandi Rapidi' : `${added} dati nuovi`, 'heart.text.square');
+      toast.show(added + fromHealth === 0 ? 'Niente di nuovo' : `${added + fromHealth} dati nuovi`, 'heart.text.square');
     } finally {
       setBusy(false);
     }
@@ -58,6 +84,22 @@ export default function HealthScreen() {
 
   return (
     <ScreenScroll>
+      {direct === 'not-asked' ? (
+        <>
+          <View style={styles.button}>
+            <Button title="Collega Apple Salute" loading={busy} onPress={() => void connect()} />
+          </View>
+          <SectionFooter>
+            Fuel legge da Salute le calorie bruciate, il battito, il sonno e gli allenamenti del Watch. Salute ti chiede cosa
+            permettere: consenti tutto.
+          </SectionFooter>
+          {failure ? (
+            <AppText variant="footnote" tone="danger" style={styles.failure}>
+              {failure}
+            </AppText>
+          ) : null}
+        </>
+      ) : null}
       <SectionTitle>Arrivati</SectionTitle>
       {arrived.length > 0 ? (
         <ListGroup>
@@ -75,11 +117,12 @@ export default function HealthScreen() {
           })}
         </ListGroup>
       ) : (
-        <SectionFooter>Ancora niente. Quando le automazioni di Comandi Rapidi partono, qui vedi ogni dato e quando è arrivato.</SectionFooter>
+        <SectionFooter>Ancora niente. Qui vedi ogni dato di Salute e quando è arrivato.</SectionFooter>
       )}
       <SectionFooter>
-        Comandi Rapidi legge Salute e passa i dati a Fuel con l’azione «Invia dati di Salute a Fuel». Restano solo sul
-        telefono: non vanno nel backup, perché Salute li tiene già.
+        {direct === 'connected'
+          ? 'Collegato a Salute: Fuel legge i dati nuovi ogni volta che si apre. Restano sul telefono, fuori dal backup, perché Salute li tiene già.'
+          : 'Senza il collegamento diretto, i dati arrivano da Comandi Rapidi con l’azione «Invia dati di Salute a Fuel». Restano sul telefono, fuori dal backup.'}
       </SectionFooter>
       <View style={styles.button}>
         <Button title="Leggi adesso" variant="tinted" loading={busy} onPress={() => void readNow()} />
@@ -90,4 +133,5 @@ export default function HealthScreen() {
 
 const styles = StyleSheet.create({
   button: { paddingTop: Spacing.md },
+  failure: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm },
 });

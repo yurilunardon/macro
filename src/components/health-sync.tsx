@@ -3,8 +3,12 @@ import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { importHealthInbox } from '@/services/health-inbox';
+import { syncHealthKit } from '@/services/healthkit';
 
-/** Reads what Shortcuts sent from Apple Health when the app opens and comes back. Renders nothing. */
+/**
+ * Reads Apple Health when the app opens and comes back: directly where the signature allows it,
+ * and what Shortcuts left in the inbox. Renders nothing.
+ */
 export function HealthSync() {
   const db = useSQLiteContext();
   useEffect(() => {
@@ -15,6 +19,7 @@ export function HealthSync() {
       running = true;
       try {
         await importHealthInbox(db);
+        await syncHealthKit(db);
       } finally {
         running = false;
       }

@@ -70,6 +70,8 @@ type SettingsMap = {
   coachWorkouts: CoachWorkoutNote[];
   /** The last supplements moved by the coach for a day, kept to undo them; null once undone. */
   coachSupplementDay: CoachSupplementDay | null;
+  /** Apple Health read directly (HealthKit): asked once, and up to when each kind was read. */
+  healthKit: { asked: boolean; readTo: Record<string, string> } | null;
 };
 
 /** A published calendar followed, and how the last reading went. */

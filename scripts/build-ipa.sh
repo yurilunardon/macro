@@ -52,6 +52,18 @@ fi
 echo "› Impacchetto l'IPA"
 mkdir -p "$BUILD/Payload"
 cp -R "$BUILD/$SCHEME.xcarchive/Products/Applications/$SCHEME.app" "$BUILD/Payload/"
+# The app is built unsigned; SideStore signs it, asking Apple for the capabilities the binary
+# declares. A fake signature with the entitlements is how it declares them (HealthKit above all).
+ENTITLEMENTS="ios/$SCHEME/$SCHEME.entitlements"
+if [[ -f "$ENTITLEMENTS" ]]; then
+  if command -v ldid >/dev/null; then
+    ldid -S"$ENTITLEMENTS" "$BUILD/Payload/$SCHEME.app/$SCHEME"
+    echo "› Permessi dichiarati: $(ldid -e "$BUILD/Payload/$SCHEME.app/$SCHEME" | grep -o 'com.apple.developer.[a-z.-]*' | tr '\n' ' ')"
+  else
+    echo "Manca ldid ('brew install ldid'): l'IPA non dichiara i permessi, SideStore non chiederà Salute." >&2
+    exit 1
+  fi
+fi
 (cd "$BUILD" && zip -qry "$SCHEME.ipa" Payload)
 rm -rf "$BUILD/Payload"
 
