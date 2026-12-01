@@ -4,7 +4,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
-import { getDayPlan, getTrainingSettings, setDayType } from '@/db/days';
+import { getDayPlan, setDayType } from '@/db/days';
 import { copyEntry, copyMeal, deleteEntry, deleteMealEntries, getEntriesForDate, moveEntry, type Entry } from '@/db/entries';
 import { prefetch, useLiveQuery } from '@/db/live';
 import { recentFoodsScreen } from '@/db/screens';
@@ -12,9 +12,9 @@ import { saveMealFromDiary } from '@/db/saved-meals';
 import { getDoseChanges, getDoseTimes, getSupplements, setDoseTaken } from '@/db/supplements';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { addDays, daysBetween, formatDaySubtitle, formatDayTitle, formatLongDate, weekdayOf, type DateKey } from '@/lib/dates';
+import { addDays, daysBetween, formatDaySubtitle, formatDayTitle, formatLongDate, type DateKey } from '@/lib/dates';
 import { countLabel, formatKcal, formatNumber } from '@/lib/format';
-import { dayTypeFor, type DayType } from '@/lib/goals';
+import type { DayType } from '@/lib/goals';
 import { sameProduct } from '@/lib/links';
 import { MEALS, mealForClock, mealLabel, type MealKey } from '@/lib/meals';
 import { buildDay, DEFAULT_WEIGH_IN, isoAt, type DayEntry } from '@/lib/plan';
@@ -84,11 +84,10 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
   const { data } = useLiveQuery(
     `diary:${date}`,
     async (database) => {
-      const [entries, yesterday, plan, training, supplements, taken, changes] = await Promise.all([
+      const [entries, yesterday, plan, supplements, taken, changes] = await Promise.all([
         getEntriesForDate(database, date),
         getEntriesForDate(database, addDays(date, -1)),
         getDayPlan(database, date),
-        getTrainingSettings(database),
         getSupplements(database),
         getDoseTimes(database, date),
         getDoseChanges(database, date, date),
@@ -111,7 +110,6 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
         entries,
         yesterdayMeals: new Set(yesterday.map((e) => e.meal)),
         plan,
-        scheduledType: dayTypeFor(weekdayOf(date), training.trainingWeekdays, null),
         doses,
       };
     },
@@ -233,7 +231,7 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
   const changeDayType = (type: DayType) => {
     if (type === data?.plan.dayType) return;
     haptics.selection();
-    void setDayType(db, date, type === data?.scheduledType ? null : type);
+    void setDayType(db, date, type === data?.plan.scheduledType ? null : type);
   };
 
   const dayType = data?.plan.dayType ?? null;

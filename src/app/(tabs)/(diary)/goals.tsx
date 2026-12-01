@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Switch, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Button } from '@/components/button';
@@ -35,7 +35,6 @@ import {
   type ProfileFields,
   type TargetFields,
   type Targets,
-  WEEKDAYS,
 } from '@/lib/goals';
 import { kcalFromMacros } from '@/lib/nutrition';
 import { haptics } from '@/services/haptics';
@@ -107,7 +106,6 @@ function GoalsForm({
   const [showTargetErrors, setShowTargetErrors] = useState(false);
   const [saving, setSaving] = useState(false);
   const [split, setSplit] = useState(training.restTargets !== null);
-  const [weekdays, setWeekdays] = useState<number[]>(training.trainingWeekdays);
   const [rf, setRf] = useState<TargetFields>(() => targetFields(training.restTargets ?? deriveRestTargets(targets)));
 
   const parsedProfile = parseProfile(pf, year);
@@ -120,7 +118,6 @@ function GoalsForm({
   const parsedRest = parseTargets(rf);
   const setR = (key: keyof TargetFields) => (value: string) => setRf((f) => ({ ...f, [key]: value }));
   const rInvalid = (key: keyof Targets) => showTargetErrors && split && parsedRest.invalid.has(key);
-  const noTrainingDays = split && weekdays.length === 0;
 
   const energy = parsedProfile.profile
     ? {
@@ -149,21 +146,16 @@ function GoalsForm({
     if (enabled && parsedTargets.targets) setRf(targetFields(deriveRestTargets(parsedTargets.targets)));
   };
 
-  const toggleWeekday = (day: number) => {
-    haptics.selection();
-    setWeekdays((days) => (days.includes(day) ? days.filter((d) => d !== day) : [...days, day].sort()));
-  };
-
   const save = async () => {
     setShowTargetErrors(true);
     if (!parsedTargets.targets) return;
-    if (split && (!parsedRest.targets || noTrainingDays)) return;
+    if (split && !parsedRest.targets) return;
     setSaving(true);
     try {
       await setSetting(db, 'targets', parsedTargets.targets);
       await setTrainingSettings(db, {
         restTargets: split ? parsedRest.targets : null,
-        trainingWeekdays: weekdays,
+        trainingWeekdays: training.trainingWeekdays,
       });
       if (parsedProfile.profile) await setSetting(db, 'profile', parsedProfile.profile);
       haptics.success();
@@ -283,35 +275,10 @@ function GoalsForm({
       </ListGroup>
       {split ? (
         <>
-          <View style={styles.weekdays} accessibilityRole="toolbar" accessibilityLabel="Giorni di allenamento">
-            {WEEKDAYS.map((w) => {
-              const selected = weekdays.includes(w.day);
-              return (
-                <Pressable
-                  key={w.day}
-                  onPress={() => toggleWeekday(w.day)}
-                  accessibilityRole="checkbox"
-                  accessibilityLabel={w.label}
-                  accessibilityState={{ checked: selected }}
-                  style={[
-                    styles.weekday,
-                    { backgroundColor: selected ? theme.accent : theme.card, borderColor: selected ? theme.accent : theme.separator },
-                  ]}>
-                  <AppText weight="600" style={{ color: selected ? theme.onAccent : theme.text }}>
-                    {w.short}
-                  </AppText>
-                </Pressable>
-              );
-            })}
-          </View>
           <SectionFooter>
-            {noTrainingDays && showTargetErrors ? (
-              <AppText variant="footnote" tone="danger">
-                Scegli almeno un giorno di allenamento.
-              </AppText>
-            ) : (
-              'Giorni in cui ti alleni.'
-            )}
+            I giorni li prende dal Calendario. Allenamento: quando registri un allenamento, o c’è una scheda o
+            un’attività in programma da oggi in poi. Una scheda in programma ma non fatta, passato il giorno, conta
+            come riposo. Nel Diario puoi sempre cambiare un giorno a mano.
           </SectionFooter>
 
           <SectionTitle>Giorni di riposo</SectionTitle>
@@ -415,13 +382,4 @@ const styles = StyleSheet.create({
   intro: { paddingHorizontal: Spacing.xs },
   gap: { height: Spacing.md },
   button: { paddingTop: Spacing.xl },
-  weekdays: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: Spacing.md },
-  weekday: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });

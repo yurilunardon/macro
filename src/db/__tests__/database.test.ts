@@ -6,7 +6,11 @@ import type { FoodDraft } from '@/lib/nutrition';
 
 import { readBackup, restoreBackup } from '../backup';
 import { getLatestWeight, getWeightsSince, setWeight } from '../body';
-import { getDayPlan, getDayPlans, setDayType, setTrainingSettings } from '../days';
+import { addDays, todayKey } from '@/lib/dates';
+
+import { addActivity, getActivityTypes } from '../calendar';
+import { getDayPlan, setDayType, setTrainingSettings } from '../days';
+import { startWorkout } from '../workouts';
 import { deleteMeasurementsOn, getMeasurements, setMeasurements } from '../measurements';
 import { deleteRecipe, getRecipe, getRecipes, saveRecipe } from '../recipes';
 import {
@@ -501,23 +505,36 @@ describe('training and rest days', () => {
 
   it('uses the same targets every day until rest days are configured', async () => {
     await setSetting(db, 'targets', training);
-    expect(await getDayPlan(db, '2026-10-25')).toEqual({ targets: training, isDefault: false, dayType: null, overridden: false });
+    expect(await getDayPlan(db, '2026-10-25')).toEqual({ targets: training, isDefault: false, dayType: null, overridden: false, scheduledType: null });
   });
 
-  it('follows the weekly schedule, with days set by hand winning', async () => {
+  it('takes the days from the calendar, with days set by hand winning', async () => {
     await setSetting(db, 'targets', training);
+    // The weekdays of the old setting no longer count: Monday 2026-10-26 is in them, and is a rest day.
     await setTrainingSettings(db, { restTargets: rest, trainingWeekdays: [1, 3, 5] });
-    // 2026-10-26 is a Monday, 2026-10-27 a Tuesday.
-    expect(await getDayPlan(db, '2026-10-26')).toMatchObject({ targets: training, dayType: 'training', overridden: false });
-    expect(await getDayPlan(db, '2026-10-27')).toMatchObject({ targets: rest, dayType: 'rest', overridden: false });
+    const types = await getActivityTypes(db);
+    const gym = types.find((t) => t.ref === 'gym')!;
+    const volley = types.find((t) => t.ref !== 'gym')!;
+    const ahead = addDays(todayKey(), 3);
+    const gone = addDays(todayKey(), -3);
+    // A gym day ahead and an activity are training; a gym day gone by with no workout is rest.
+    await addActivity(db, { typeId: gym.id, date: ahead, time: '18:00', minutes: 60, dayId: null, note: null });
+    await addActivity(db, { typeId: gym.id, date: gone, time: '18:00', minutes: 60, dayId: null, note: null });
+    await addActivity(db, { typeId: volley.id, date: addDays(todayKey(), -5), time: '20:00', minutes: 90, dayId: null, note: null });
+    expect(await getDayPlan(db, ahead)).toMatchObject({ targets: training, dayType: 'training', overridden: false });
+    expect(await getDayPlan(db, gone)).toMatchObject({ targets: rest, dayType: 'rest' });
+    expect(await getDayPlan(db, addDays(todayKey(), -5))).toMatchObject({ dayType: 'training' });
+    expect(await getDayPlan(db, '2026-10-26')).toMatchObject({ targets: rest, dayType: 'rest' });
 
-    await setDayType(db, '2026-10-27', 'training');
-    expect(await getDayPlan(db, '2026-10-27')).toMatchObject({ targets: training, dayType: 'training', overridden: true });
-    await setDayType(db, '2026-10-27', null);
-    expect(await getDayPlan(db, '2026-10-27')).toMatchObject({ dayType: 'rest', overridden: false });
+    // A workout logged on a day with nothing planned makes it a training day.
+    const quiet = addDays(todayKey(), -8);
+    await startWorkout(db, { now: new Date(`${quiet}T10:00:00`), quiet: true });
+    expect(await getDayPlan(db, quiet)).toMatchObject({ dayType: 'training', scheduledType: 'training' });
 
-    const plans = await getDayPlans(db, ['2026-10-26', '2026-10-27', '2026-10-28']);
-    expect([...plans.values()].map((p) => p.targets.kcal)).toEqual([2800, 2400, 2800]);
+    await setDayType(db, gone, 'training');
+    expect(await getDayPlan(db, gone)).toMatchObject({ targets: training, dayType: 'training', overridden: true, scheduledType: 'rest' });
+    await setDayType(db, gone, null);
+    expect(await getDayPlan(db, gone)).toMatchObject({ dayType: 'rest', overridden: false });
   });
 
   it('goes back to one set of targets when rest days are turned off', async () => {

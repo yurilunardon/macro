@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { todayKey, weekdayOf, type DateKey } from '@/lib/dates';
-import { dayTypeFor, type DayType, type Targets } from '@/lib/goals';
+import { todayKey, type DateKey } from '@/lib/dates';
+import type { DayType, Targets } from '@/lib/goals';
 
 import { getActivityDates } from './calendar';
 import { notifyChange } from './live';
@@ -22,8 +22,10 @@ export type DayPlan = {
   isDefault: boolean;
   /** null when training and rest days share the same targets. */
   dayType: DayType | null;
-  /** True when the day was set by hand instead of following the weekly schedule. */
+  /** True when the day was set by hand instead of following the calendar. */
   overridden: boolean;
+  /** What the calendar says, before any choice by hand; null as `dayType`. */
+  scheduledType: DayType | null;
 };
 
 export async function getTrainingSettings(db: SQLiteDatabase): Promise<TrainingSettings> {
@@ -45,7 +47,7 @@ export async function getDayPlans(db: SQLiteDatabase, dates: readonly DateKey[])
   const [{ targets, isDefault }, training] = await Promise.all([getTargets(db), getTrainingSettings(db)]);
   const plans = new Map<DateKey, DayPlan>();
   if (!training.restTargets) {
-    for (const date of dates) plans.set(date, { targets, isDefault, dayType: null, overridden: false });
+    for (const date of dates) plans.set(date, { targets, isDefault, dayType: null, overridden: false, scheduledType: null });
     return plans;
   }
   const overrides = new Map<string, DayType>();
@@ -63,13 +65,17 @@ export async function getDayPlans(db: SQLiteDatabase, dates: readonly DateKey[])
   }
   for (const date of dates) {
     const override = overrides.get(date) ?? null;
-    // A day with a workout, or an activity in the calendar, is a training day, unless it was set by hand.
-    const dayType = dayTypeFor(weekdayOf(date), training.trainingWeekdays, override ?? (workoutDays.has(date) ? 'training' : null));
+    // The calendar decides, not a list of weekdays: a workout logged, or a gym day or an activity
+    // still ahead, make a training day. A gym day gone by with no workout is a rest day (the
+    // agenda marks it skipped), and so is any day with nothing. A choice by hand wins.
+    const scheduledType: DayType = workoutDays.has(date) ? 'training' : 'rest';
+    const dayType = override ?? scheduledType;
     plans.set(date, {
       targets: dayType === 'rest' ? training.restTargets : targets,
       isDefault,
       dayType,
       overridden: override !== null,
+      scheduledType,
     });
   }
   return plans;
@@ -79,7 +85,7 @@ export async function getDayPlan(db: SQLiteDatabase, date: DateKey): Promise<Day
   return (await getDayPlans(db, [date])).get(date) as DayPlan;
 }
 
-/** Marks a day as training or rest by hand; null goes back to the weekly schedule. */
+/** Marks a day as training or rest by hand; null goes back to what the calendar says. */
 export async function setDayType(db: SQLiteDatabase, date: DateKey, type: DayType | null): Promise<void> {
   if (type === null) {
     await db.runAsync('DELETE FROM day_types WHERE date = ?', date);
