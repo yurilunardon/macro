@@ -184,6 +184,8 @@ export type SetRowText = {
   time: string | null;
   /** Reps (or seconds) outside the range planned, for a normal set or one to failure. */
   outside: 'above' | 'below' | null;
+  /** The reps (or seconds) as a number, when the set is one held to the range planned. */
+  ranged: number | null;
 };
 
 /** Each set of an exercise done, numbered as in the workout, with what was off the plan. */
@@ -203,6 +205,7 @@ export function setRows(sets: readonly SetValues[], kind: ExerciseKind, range: {
       count: kind === 'time' || set.reps === null ? null : String(set.reps),
       time: kind === 'time' && set.seconds !== null ? timeText(set.seconds) : null,
       outside: checked && counted > range.max ? 'above' : checked && counted < range.min ? 'below' : null,
+      ranged: checked ? counted : null,
     };
   });
 }

@@ -1,6 +1,6 @@
 import { Stack, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
@@ -15,6 +15,7 @@ import Animated, {
 import { AppText } from '@/components/app-text';
 import { Button } from '@/components/button';
 import { Card, ListGroup, Row } from '@/components/card';
+import { GlowCard } from '@/components/glow-card';
 import { Icon } from '@/components/icon';
 import { MenuButton } from '@/components/menu-button';
 import { ProgressBar } from '@/components/progress';
@@ -39,7 +40,8 @@ import { isWarmUp, muscleLabel } from '@/lib/exercises';
 import { countLabel } from '@/lib/format';
 import { periodRange, totalsOf, workoutsBetween } from '@/lib/progress';
 import { clockOf } from '@/lib/plan';
-import { formatWorkoutLength, isWorkSet } from '@/lib/training';
+import { dayColor, formatWorkoutLength, isWorkSet } from '@/lib/training';
+import { useActivityColors } from '@/hooks/use-activity-colors';
 import { buildTrainingLine, PAST_SHOWN, type LineRow } from '@/lib/training-line';
 import { haptics } from '@/services/haptics';
 import { openActiveWorkout, startAndOpenWorkout, useWorkoutStarting } from '@/services/start-workout';
@@ -260,6 +262,7 @@ type TrainingLineProps = {
  */
 function TrainingLine({ rows, days, details, past, today, canStart, names, onOpenDay, onStart, onOpenWorkout, onResume }: TrainingLineProps) {
   const theme = useTheme();
+  const activityColors = useActivityColors();
   const breath = useBreath(rows.some((r) => r.kind === 'active'));
   // The next workout starts open and the others folded; each then stays as it was left.
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -299,7 +302,7 @@ function TrainingLine({ rows, days, details, past, today, canStart, names, onOpe
               </View>
             </View>
             <View style={styles.stepBody}>
-              <View style={[styles.dayCard, { backgroundColor: row.kind === 'active' ? theme.accentSoft : theme.card }]}>
+              <DayCardFrame glow={row.kind === 'next' && day ? activityColors[dayColor(day.icon)] : null} active={row.kind === 'active'}>
                 {row.kind === 'active' ? (
                   <ActiveDay names={names} onResume={onResume} />
                 ) : row.kind === 'past' ? (
@@ -326,13 +329,23 @@ function TrainingLine({ rows, days, details, past, today, canStart, names, onOpe
                     onStart={() => onStart(day.id, day.name)}
                   />
                 ) : null}
-              </View>
+              </DayCardFrame>
             </View>
           </View>
         );
       })}
     </View>
   );
+}
+
+/**
+ * A day's card on the line. The next workout is the screen's main card (round 26, rule 1): lit
+ * from its corner by the day's colour, as the diary's card by the food's green.
+ */
+function DayCardFrame({ glow, active, children }: { glow: string | null; active: boolean; children: ReactNode }) {
+  const theme = useTheme();
+  if (glow) return <GlowCard color={glow}>{children}</GlowCard>;
+  return <View style={[styles.dayCard, { backgroundColor: active ? theme.accentSoft : theme.card }]}>{children}</View>;
 }
 
 /** "PROSSIMO · MER 4, 21:00", "VEN 6, 21:00", or "DOPO" for a day the calendar has no date for yet. */

@@ -24,8 +24,10 @@ export function SetSummaryLine({ sets, kind }: { sets: Sets; kind: ExerciseKind 
 
 /**
  * Every set of an exercise done, as the table of the workout where they were done: the set, the
- * load and the reps each in a column with its heading, numbers lined up on the right. A warm-up set
- * is dimmed with its flame; what was off the plan, or the set of a record, is said on the right.
+ * load and the reps each in a column with its heading. On the right of each set held to the plan,
+ * the plan's range as a band and a dot where the reps fell (round 26, option B): inside the band in
+ * green, outside in orange. A warm-up set is dimmed with its flame; the set of the record has the
+ * cup in place of its number.
  */
 export function SetTable({
   sets,
@@ -42,6 +44,7 @@ export function SetTable({
   const theme = useTheme();
   const rows = setRows(sets, kind, range);
   const anyLoad = rows.some((row) => row.load !== null);
+  const banded = range !== null && rows.some((row) => row.ranged !== null);
   const head = (text: string, style?: object) => (
     <AppText variant="caption" weight="600" tone="textTertiary" style={style}>
       {text}
@@ -53,23 +56,30 @@ export function SetTable({
         {head('SERIE', styles.set)}
         {kind === 'time' ? head('TEMPO', styles.value) : anyLoad ? head('KG', styles.value) : null}
         {kind === 'time' ? null : head('RIP', styles.value)}
-        <View style={styles.note} />
+        <View style={styles.note}>
+          {banded && range ? (
+            // The range's ends over the band.
+            <View style={[styles.band, styles.bandScale]}>
+              <AppText variant="caption" tone="textTertiary" numeric style={[styles.bandEnd, { left: bandAt(range.min, range) - 12 }]}>
+                {range.min}
+              </AppText>
+              <AppText variant="caption" tone="textTertiary" numeric style={[styles.bandEnd, { left: bandAt(range.max, range) - 12 }]}>
+                {range.max}
+              </AppText>
+            </View>
+          ) : null}
+        </View>
       </View>
       {rows.map((row, index) => {
-        const note =
-          row.outside && range
-            ? { text: `${row.outside === 'above' ? 'sopra' : 'sotto'} ${range.min}–${range.max}`, color: theme.warning, icon: null }
-            : record === index
-              ? { text: 'record', color: theme.ringCloser, icon: 'trophy.fill' as const }
-              : row.warmUp
-                ? { text: 'riscaldamento', color: theme.textTertiary, icon: null }
-                : null;
         const tone = row.warmUp ? 'textSecondary' : 'text';
+        const isRecord = record === index;
         return (
           <View key={index} style={[styles.row, styles.line, { borderTopColor: theme.separator }]}>
             <View style={styles.set}>
               {row.warmUp ? (
                 <Icon name="flame.fill" size={13} tone="warning" />
+              ) : isRecord ? (
+                <Icon name="trophy.fill" size={14} color={theme.ringCloser} />
               ) : (
                 <AppText variant="subhead" weight="600" tone="textSecondary" numeric>
                   {row.badge}
@@ -91,10 +101,11 @@ export function SetTable({
               </AppText>
             )}
             <View style={styles.note}>
-              {note?.icon ? <Icon name={note.icon} size={11} color={note.color} /> : null}
-              {note ? (
-                <AppText variant="footnote" weight={row.warmUp ? undefined : '600'} numeric numberOfLines={1} style={{ color: note.color }}>
-                  {note.text}
+              {row.ranged !== null && range ? (
+                <RangeBand value={row.ranged} range={range} unit={kind === 'time' ? 's' : 'ripetizioni'} />
+              ) : row.warmUp ? (
+                <AppText variant="footnote" numberOfLines={1} style={{ color: theme.textTertiary }}>
+                  riscaldamento
                 </AppText>
               ) : null}
             </View>
@@ -105,10 +116,43 @@ export function SetTable({
   );
 }
 
+const BAND_WIDTH = 96;
+const DOT = 10;
+
+/** Where a number falls on the band, which shows a little past the range on either side. */
+function bandAt(value: number, range: { min: number; max: number }): number {
+  const pad = Math.max(2, Math.round((range.max - range.min) * 0.75));
+  const from = range.min - pad;
+  const to = range.max + pad;
+  return ((Math.min(Math.max(value, from), to) - from) / (to - from)) * BAND_WIDTH;
+}
+
+/** The plan's range as a band, and a dot where this set fell. */
+function RangeBand({ value, range, unit }: { value: number; range: { min: number; max: number }; unit: string }) {
+  const theme = useTheme();
+  const inside = value >= range.min && value <= range.max;
+  const color = inside ? theme.accent : theme.warning;
+  return (
+    <View
+      style={styles.band}
+      accessible
+      accessibilityLabel={`${value} ${unit}, ${inside ? 'nella scheda' : value < range.min ? 'sotto' : 'sopra'} ${range.min}–${range.max}`}>
+      <View style={[styles.bandTrack, { backgroundColor: theme.track }]} />
+      <View style={[styles.bandTrack, { left: bandAt(range.min, range), width: bandAt(range.max, range) - bandAt(range.min, range), backgroundColor: `${theme.accent}59` }]} />
+      <View style={[styles.bandDot, { left: bandAt(value, range) - DOT / 2, backgroundColor: color }]} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   line: { minHeight: 38, borderTopWidth: StyleSheet.hairlineWidth },
   set: { width: 40 },
   value: { width: 56, textAlign: 'center' },
   note: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
+  band: { width: BAND_WIDTH, height: DOT },
+  bandScale: { height: 16 },
+  bandEnd: { position: 'absolute', top: 0, width: 24, textAlign: 'center' },
+  bandTrack: { position: 'absolute', top: (DOT - 4) / 2, left: 0, right: 0, height: 4, borderRadius: 2 },
+  bandDot: { position: 'absolute', top: 0, width: DOT, height: DOT, borderRadius: DOT / 2 },
 });

@@ -57,6 +57,8 @@ export type Workout = {
   endedAt: string | null;
   notes: string | null;
   exercises: WorkoutExercise[];
+  /** The symbol of its program day (or guessed from its name), for its colour. */
+  icon?: DayIcon;
 };
 
 type SetRow = {
@@ -207,7 +209,8 @@ export async function getWorkout(db: SQLiteDatabase, id: number): Promise<Workou
     started_at: string;
     ended_at: string | null;
     notes: string | null;
-  }>('SELECT * FROM workouts WHERE id = ?', id);
+    icon: string | null;
+  }>('SELECT w.*, d.icon FROM workouts w LEFT JOIN program_days d ON d.id = w.day_id WHERE w.id = ?', id);
   if (!row) return null;
   const exerciseRows = await db.getAllAsync<
     ExerciseRow & { we_id: number; rep_min: number | null; rep_max: number | null; plan_rest: number | null; plan_note: string | null }
@@ -255,6 +258,7 @@ export async function getWorkout(db: SQLiteDatabase, id: number): Promise<Workou
     endedAt: row.ended_at,
     notes: row.notes,
     exercises,
+    icon: dayIcon(row.name, row.icon),
   };
 }
 

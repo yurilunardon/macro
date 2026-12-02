@@ -176,6 +176,105 @@ export function CalorieRing({ eaten, target, size = 176, slowMs }: CalorieRingPr
 }
 
 /**
+ * One ring of the day's rings: fills to its share, slowly and evenly over `slowMs` when asked (the
+ * day emptied), quickly otherwise. With `tones` it takes the calorie ring's colours as it fills.
+ */
+function RingArc({
+  size,
+  radius,
+  stroke,
+  value,
+  color,
+  tones,
+  track,
+  slowMs,
+}: {
+  size: number;
+  radius: number;
+  stroke: number;
+  value: number;
+  color: string;
+  tones?: readonly string[];
+  /** The ring under it, when it has its own. */
+  track?: string;
+  slowMs?: number;
+}) {
+  const circumference = 2 * Math.PI * radius;
+  const progress = useSharedValue(0);
+  const reached = useRef<number | null>(null);
+  useEffect(() => {
+    if (reached.current === value) return;
+    const changed = reached.current !== null;
+    reached.current = value;
+    progress.set(
+      withTiming(value, changed && slowMs ? { duration: slowMs, easing: Easing.inOut(Easing.cubic) } : { duration: 700, easing: FILL_EASING }),
+    );
+  }, [progress, value, slowMs]);
+  const props = useAnimatedProps(() => {
+    const p = progress.get();
+    return {
+      strokeDashoffset: circumference * (1 - Math.min(1, p)),
+      stroke: tones ? interpolateColor(p, RING_STOPS, tones as string[], 'HSV') : color,
+      strokeOpacity: p > 0.002 ? 1 : 0,
+    };
+  });
+  return (
+    <>
+      {track ? <Circle cx={size / 2} cy={size / 2} r={radius} stroke={track} strokeWidth={stroke} fill="none" /> : null}
+      <AnimatedCircle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        strokeWidth={stroke}
+        fill="none"
+        strokeLinecap="round"
+        strokeDasharray={`${circumference} ${circumference}`}
+        transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        animatedProps={props}
+      />
+    </>
+  );
+}
+
+/**
+ * The day in rings, one inside the other as in Fitness (round 26, option A): the calories outside,
+ * in the ring's colours, and inside one ring per macro in its own colour.
+ */
+export function DayRings({
+  eaten,
+  target,
+  macros,
+  size = 140,
+  slowMs,
+}: {
+  eaten: number;
+  target: number;
+  macros: readonly { value: number; target: number; color: string }[];
+  size?: number;
+  slowMs?: number;
+}) {
+  const theme = useTheme();
+  const outer = Math.round(size * 0.1);
+  const inner = Math.round(size * 0.062);
+  const gap = 3;
+  const tones = RING_TONES.map((tone) => theme[tone]);
+  let radius = (size - outer) / 2;
+  const rings = [
+    <RingArc key="kcal" size={size} radius={radius} stroke={outer} value={ratio(eaten, target)} color={tones[0]} tones={tones} track={theme.track} slowMs={slowMs} />,
+  ];
+  radius -= outer / 2 + gap + inner / 2;
+  macros.forEach((m, i) => {
+    rings.push(<RingArc key={i} size={size} radius={radius} stroke={inner} value={ratio(m.value, m.target)} color={m.color} track={`${m.color}33`} slowMs={slowMs} />);
+    radius -= inner + gap;
+  });
+  return (
+    <Svg width={size} height={size} accessible={false}>
+      {rings}
+    </Svg>
+  );
+}
+
+/**
  * A number that counts to its new value over `ms` instead of jumping. Without `ms` it just shows it,
  * as on the days kept ready beside the one on screen.
  */

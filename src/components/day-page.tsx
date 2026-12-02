@@ -1,9 +1,8 @@
 import { Link, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { getDayPlan, setDayType } from '@/db/days';
 import { copyEntry, copyMeal, deleteEntry, deleteMealEntries, getEntriesForDate, moveEntry, type Entry } from '@/db/entries';
@@ -34,8 +33,9 @@ import { Icon } from './icon';
 import { openCoach } from './coach-cards';
 import { MenuButton } from './menu-button';
 import { SMOOTH_MS } from './motion';
-import { MacroBars } from './nutrient-grid';
-import { CalorieRing, useCountedNumber, useRingColor } from './progress';
+import { GlowCard } from './glow-card';
+import { MacroBars, NUTRIENT_LABELS } from './nutrient-grid';
+import { CalorieRing, DayRings, useCountedNumber, useRingColor } from './progress';
 import { confirmDestructive } from './prompt';
 import { SwipeToDelete } from './swipe-to-delete';
 import { toast } from './toast';
@@ -166,9 +166,8 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
   const shownTotals = draining ? sumNutrients([]) : totals;
   // The day on screen moves slowly and evenly, its number counting along; only the ones kept ready beside it do not need to.
   const slowMs = draining ? CLEAR_MS : interactive ? SMOOTH_MS : undefined;
-  // The dot of "Mangiate" in the card has the ring's colour at this point of the day.
+  // What is left, beside the rings, in the calorie ring's colour at this point of the day.
   const eatenColor = useRingColor(shownTotals.kcal, data?.plan.targets.kcal ?? 0);
-  const [cardSize, setCardSize] = useState<{ width: number; height: number } | null>(null);
   const targets = data?.plan.targets;
   // From today things are copied to tomorrow (to plan ahead), from any other day to today.
   const copyTarget = date === today ? { date: addDays(today, 1), label: 'domani' } : { date: today, label: 'oggi' };
@@ -397,58 +396,60 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
 
         {/* Straight on the page, as the rings in Fitness: what is left of the day comes first. */}
         {data.plan.movement && targets ? (
-          // Round 25, option B: one card holding it all. The usual ring, filling as the day is eaten;
-          // under it the sum written out, base + movement − eaten = left; the macros in the same card.
-          <View style={[styles.budgetCard, { backgroundColor: theme.card }]} onLayout={(e) => {
-            const { width, height } = e.nativeEvent.layout;
-            if (width !== cardSize?.width || height !== cardSize?.height) setCardSize({ width, height });
-          }}>
-            {/* Tinted by the ring's colour from the top corner, drawn at the card's own size and corners. */}
-            {cardSize ? (
-              <Svg width={cardSize.width} height={cardSize.height} style={StyleSheet.absoluteFill} pointerEvents="none">
-                <Defs>
-                  <LinearGradient id={`budget-${date}`} x1="0" y1="0" x2="0.85" y2="1">
-                    <Stop offset="0" stopColor={eatenColor} stopOpacity={0.34} />
-                    <Stop offset="0.4" stopColor={eatenColor} stopOpacity={0.12} />
-                    <Stop offset="0.8" stopColor={eatenColor} stopOpacity={0} />
-                  </LinearGradient>
-                </Defs>
-                <Rect width={cardSize.width} height={cardSize.height} rx={Radius.lg} ry={Radius.lg} fill={`url(#budget-${date})`} />
-              </Svg>
-            ) : null}
-            <View style={styles.ringAlone}>
-              <CalorieRing eaten={shownTotals.kcal} target={targets.kcal} size={168} slowMs={slowMs} />
+          // Round 26, option A: the day in rings one inside the other, as in Fitness (calories outside,
+          // the macros inside), what is left beside them, and the card lit by the food's green.
+          <GlowCard color={theme.accent} style={styles.budgetCard}>
+            <View style={styles.budgetRow}>
+              <DayRings
+                eaten={shownTotals.kcal}
+                target={targets.kcal}
+                macros={MACRO_KEYS.map((key) => ({ value: shownTotals[key], target: targets[key], color: theme[key] }))}
+                size={136}
+                slowMs={slowMs}
+              />
+              <View style={styles.budgetSide}>
+                <View>
+                  <AppText numeric numberOfLines={1} style={[styles.leftNumber, { color: eatenColor }]}>
+                    <CountedKcal value={Math.abs(targets.kcal - shownTotals.kcal)} ms={slowMs} />
+                  </AppText>
+                  <AppText variant="footnote" tone="textSecondary">
+                    {shownTotals.kcal > targets.kcal ? 'kcal in più' : 'kcal rimaste'}
+                  </AppText>
+                </View>
+                <Pressable
+                  onPress={() => router.push({ pathname: '/day-calories', params: { date } })}
+                  accessibilityRole="button"
+                  accessibilityHint="Mostra da dove arrivano le calorie del giorno"
+                  hitSlop={4}
+                  style={({ pressed }) => [styles.budgetLine, pressed && styles.pressed]}>
+                  <AppText variant="footnote" tone="textSecondary" numeric>
+                    <CountedKcal value={shownTotals.kcal} ms={slowMs} />
+                    {` di ${formatKcal(targets.kcal)}`}
+                  </AppText>
+                  {data.plan.movement.total > 0 ? (
+                    <View style={[styles.moveChip, { backgroundColor: `${activityColors.pink}26` }]}>
+                      <AppText variant="caption" weight="700" numeric numberOfLines={1} style={{ color: activityColors.pink }}>
+                        {`+${formatKcal(data.plan.movement.total)} ${data.plan.movement.items.length === 1 ? data.plan.movement.items[0].label.toLowerCase() : 'movimento'}`}
+                      </AppText>
+                    </View>
+                  ) : null}
+                </Pressable>
+                <View style={styles.macroLines}>
+                  {MACRO_KEYS.map((key) => (
+                    <MacroLine
+                      key={key}
+                      label={NUTRIENT_LABELS[key]}
+                      color={theme[key]}
+                      value={shownTotals[key]}
+                      target={targets[key]}
+                      ms={slowMs}
+                      onPress={() => router.push({ pathname: '/nutrients', params: { date, key } })}
+                    />
+                  ))}
+                </View>
+              </View>
             </View>
-            <Pressable
-              onPress={() => router.push({ pathname: '/day-calories', params: { date } })}
-              accessibilityRole="button"
-              accessibilityHint="Mostra da dove arrivano le calorie del giorno"
-              style={({ pressed }) => [styles.sum, { borderTopColor: theme.separator }, pressed && styles.pressed]}>
-              <SumTerm label="base" value={formatKcal(targets.kcal - data.plan.movement.total)} />
-              <SumSign sign="+" />
-              <SumTerm
-                label={data.plan.movement.items.length === 1 ? data.plan.movement.items[0].label.toLowerCase() : 'movimento'}
-                value={formatKcal(data.plan.movement.total)}
-                color={data.plan.movement.total > 0 ? activityColors.pink : undefined}
-              />
-              <SumSign sign="−" />
-              <SumTerm label="mangiate" value={<CountedKcal value={shownTotals.kcal} ms={slowMs} />} />
-              <SumSign sign="=" />
-              <SumTerm
-                label={shownTotals.kcal > targets.kcal ? 'oltre' : 'restano'}
-                value={<CountedKcal value={Math.abs(targets.kcal - shownTotals.kcal)} ms={slowMs} />}
-                color={eatenColor}
-              />
-            </Pressable>
-            <View style={[styles.budgetRule, { backgroundColor: theme.separator }]} />
-            <MacroBars
-              stacked
-              totals={shownTotals}
-              targets={targets}
-              slowMs={slowMs}
-              onPress={(key) => router.push({ pathname: '/nutrients', params: { date, key } })}
-            />
-          </View>
+          </GlowCard>
         ) : (
           <View style={styles.summary}>
             <CalorieRing eaten={shownTotals.kcal} target={targets?.kcal ?? 0} slowMs={slowMs} />
@@ -718,26 +719,29 @@ function DoseTick({ done }: { done: boolean }) {
   );
 }
 
-/** A meal's calories, moving with the day's ring when a food comes or goes. */
-/** A number of the sum under the day's ring, its name under it. */
-function SumTerm({ label, value, color }: { label: string; value: ReactNode; color?: string }) {
+const MACRO_KEYS = ['protein', 'carbs', 'fat'] as const;
+
+/** A macro beside the rings: its name in its ring's colour, eaten / goal. Opens its foods. */
+function MacroLine({ label, color, value, target, ms, onPress }: { label: string; color: string; value: number; target: number; ms?: number; onPress: () => void }) {
+  const counted = useCountedNumber(value, ms);
   return (
-    <View style={styles.sumTerm}>
-      <AppText variant="headline" numeric numberOfLines={1} style={color ? { color } : undefined}>
-        {value}
-      </AppText>
-      <AppText variant="caption" tone="textSecondary" numberOfLines={1}>
+    <Pressable
+      onPress={onPress}
+      hitSlop={{ top: 3, bottom: 3 }}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${Math.round(value)} su ${target} grammi`}
+      accessibilityHint="Mostra da quali alimenti arrivano"
+      style={({ pressed }) => [styles.macroLine, pressed && styles.pressed]}>
+      <AppText variant="footnote" weight="700" numberOfLines={1} style={[styles.flex, { color }]}>
         {label}
       </AppText>
-    </View>
-  );
-}
-
-function SumSign({ sign }: { sign: string }) {
-  return (
-    <AppText variant="body" tone="textTertiary" style={styles.sumSign}>
-      {sign}
-    </AppText>
+      <AppText variant="footnote" weight="700" numeric>
+        {counted}
+      </AppText>
+      <AppText variant="footnote" tone="textSecondary" numeric>
+        {` / ${target} g`}
+      </AppText>
+    </Pressable>
   );
 }
 
@@ -747,6 +751,7 @@ function CountedKcal({ value, ms }: { value: number; ms?: number }) {
   return <>{formatKcal(counted)}</>;
 }
 
+/** A meal's calories, moving with the day's ring when a food comes or goes. */
 function MealKcal({ value, ms }: { value: number; ms?: number }) {
   const counted = useCountedNumber(value, ms);
   return (
@@ -778,12 +783,15 @@ const styles = StyleSheet.create({
   heading: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingTop: Spacing.md, paddingBottom: Spacing.sm, minHeight: 64 },
   banner: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.md },
   summary: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm },
-  budgetCard: { gap: Spacing.md, padding: Spacing.lg, borderRadius: Radius.lg, borderCurve: 'continuous', overflow: 'hidden', marginBottom: Spacing.sm },
-  budgetRule: { height: StyleSheet.hairlineWidth, alignSelf: 'stretch' },
-  ringAlone: { alignItems: 'center', paddingTop: Spacing.xs },
-  sum: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingTop: Spacing.md, borderTopWidth: StyleSheet.hairlineWidth },
-  sumTerm: { alignItems: 'center', flexShrink: 1 },
-  sumSign: { paddingBottom: 16 },
+  budgetCard: { padding: Spacing.lg, marginBottom: Spacing.sm },
+  budgetRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
+  // Not flex 1 inside a column: on the phone that made blocks zero tall. Here the row gives the width.
+  budgetSide: { flex: 1, gap: Spacing.sm },
+  leftNumber: { fontSize: 32, lineHeight: 36, fontWeight: '800', letterSpacing: -0.6 },
+  budgetLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  moveChip: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: Radius.pill },
+  macroLines: { gap: 3 },
+  macroLine: { flexDirection: 'row', alignItems: 'baseline' },
   meal: { marginTop: Spacing.lg },
   mealHeader: {
     flexDirection: 'row',
