@@ -1,11 +1,14 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { GestureDetector, ScrollView, usePanGesture, type PanGesture } from 'react-native-gesture-handler';
+import Animated, { FadeIn, FadeInLeft, FadeInRight, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { AppText } from '@/components/app-text';
 import { DayBadge } from '@/components/day-badge';
 import { Icon } from '@/components/icon';
+import { project, rubberband } from '@/components/motion';
 import { ScreenScroll } from '@/components/screen';
 import { Segmented } from '@/components/segmented';
 import { Radius, Spacing } from '@/constants/theme';
@@ -13,6 +16,7 @@ import { useLiveQuery } from '@/db/live';
 import { getLoadProgress, getPeriodRecords, getWorkoutHistory, type WorkoutSummary } from '@/db/workouts';
 import { useActivityColors } from '@/hooks/use-activity-colors';
 import { useExerciseNames } from '@/hooks/use-exercise-names';
+import { useStableCallback } from '@/hooks/use-stable-callback';
 import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
 import { formatWeekdayAbbr, formatWeekdayInitial, monthOf, weekOf, type DateKey } from '@/lib/dates';
@@ -30,6 +34,9 @@ const PERIODS = [
 ] as const;
 
 const FADE = FadeIn.duration(220);
+/** A period after or before comes in from the side it was swiped from. */
+const FROM_RIGHT = FadeInRight.duration(240);
+const FROM_LEFT = FadeInLeft.duration(240);
 
 /**
  * How the training is going, for the week, the month or the year: how many workouts as the big
@@ -47,10 +54,49 @@ export default function ProgressScreen() {
   const range = periodRange(period, anchor);
   const isCurrent = range.from <= today && today <= range.to;
   const canGoForward = shiftPeriod(period, anchor, 1) <= today;
+  // Which side the page comes from: the arrows and the swipes say, a new period does not.
+  const [from, setFrom] = useState(0);
   const go = (direction: number) => {
     haptics.selection();
+    setFrom(direction);
     setAnchor(shiftPeriod(period, anchor, direction));
   };
+
+  // A swipe sideways turns the period, as the months do in the Calendar: the page follows the
+  // finger part of the way, and past a quarter of the screen (or with a flick) the next comes in.
+  const { width } = useWindowDimensions();
+  const drag = useSharedValue(0);
+  const forward = useSharedValue(canGoForward);
+  useEffect(() => {
+    forward.set(canGoForward);
+  }, [forward, canGoForward]);
+  const turn = useStableCallback((direction: number) => go(direction));
+  const pan = usePanGesture({
+    activeOffsetX: [-16, 16],
+    failOffsetY: [-12, 12],
+    onUpdate: (event) => {
+      'worklet';
+      const t = event.translationX;
+      // No period after the current one: it only gives a little.
+      drag.set(t < 0 && !forward.get() ? -rubberband(-t, width) * 0.4 : t * 0.5);
+    },
+    onDeactivate: (event) => {
+      'worklet';
+      const projected = event.translationX + project(event.velocityX, 0.99);
+      let direction = event.canceled ? 0 : projected < -width * 0.25 ? 1 : projected > width * 0.25 ? -1 : 0;
+      if (direction === 1 && !forward.get()) direction = 0;
+      if (direction !== 0) {
+        drag.set(0);
+        scheduleOnRN(turn, direction);
+      } else {
+        drag.set(withSpring(0, { duration: 320, dampingRatio: 1 }));
+      }
+    },
+  });
+  const dragged = useAnimatedStyle(() => ({
+    transform: [{ translateX: drag.get() }],
+    opacity: 1 - Math.min(0.5, Math.abs(drag.get()) / width),
+  }));
   const title = isCurrent && period === 'week' ? 'Questa settimana' : formatPeriod(period, anchor);
   const { data: history } = useLiveQuery('progress-history', (database) => getWorkoutHistory(database), ['training']);
   const { data: loads } = useLiveQuery(`progress-loads:${range.from}:${range.to}:${today}`, (database) => getLoadProgress(database, range.from, range.to, today), ['training']);
@@ -76,155 +122,160 @@ export default function ProgressScreen() {
         options={PERIODS}
         value={period}
         onChange={(next) => {
+          setFrom(0);
           setPeriod(next);
           // The new period around the one on screen: its start, or today while that is the current one.
           setAnchor(isCurrent ? today : range.from);
         }}
       />
       {/* The whole page follows the period: it comes in fresh rather than changing piece by piece. */}
-      <Animated.View key={`${period}:${range.from}`} entering={FADE} style={styles.page}>
-        <View style={styles.hero}>
-          <View style={styles.titleRow}>
-            <AppText variant="title" weight="800" numberOfLines={1} style={styles.flex}>
-              {title}
-            </AppText>
-            <Pressable onPress={() => go(-1)} hitSlop={6} accessibilityRole="button" accessibilityLabel="Periodo precedente" style={[styles.arrow, { backgroundColor: theme.card }]}>
-              <Icon name="chevron.left" size={16} tone="accent" weight="semibold" />
-            </Pressable>
-            <Pressable
-              onPress={() => go(1)}
-              disabled={!canGoForward}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel="Periodo successivo"
-              style={[styles.arrow, { backgroundColor: theme.card }, !canGoForward && styles.disabled]}>
-              <Icon name="chevron.right" size={16} tone="accent" weight="semibold" />
-            </Pressable>
-          </View>
-          <AppText numeric style={styles.bigNumber}>
-            {String(totals.count)}
-            <AppText variant="title2" weight="700">{totals.count === 1 ? ' allenamento' : ' allenamenti'}</AppText>
-          </AppText>
-          {totals.count > 0 ? (
-            <AppText variant="subhead" tone="textSecondary" numeric>
-              {`${formatWorkoutLengthShort(totals.seconds)} in palestra · ${totals.sets} serie`}
-            </AppText>
-          ) : null}
-          {compare ? (
-            <View style={[styles.compare, { backgroundColor: compare.trend === 'up' ? theme.accentSoft : theme.card }]}>
-              {compare.trend !== 'same' ? <Icon name={compare.trend === 'up' ? 'arrow.up' : 'arrow.down'} size={12} weight="bold" tone={compare.trend === 'up' ? 'accent' : 'textSecondary'} /> : null}
-              <AppText variant="subhead" weight="700" tone={compare.trend === 'up' ? 'accent' : 'textSecondary'}>
-                {compare.text}
+      <GestureDetector gesture={pan} touchAction="pan-y">
+        <Animated.View style={dragged}>
+          <Animated.View key={`${period}:${range.from}`} entering={from > 0 ? FROM_RIGHT : from < 0 ? FROM_LEFT : FADE} style={styles.page}>
+            <View style={styles.hero}>
+              <View style={styles.titleRow}>
+                <AppText variant="title" weight="800" numberOfLines={1} style={styles.flex}>
+                  {title}
+                </AppText>
+                <Pressable onPress={() => go(-1)} hitSlop={6} accessibilityRole="button" accessibilityLabel="Periodo precedente" style={[styles.arrow, { backgroundColor: theme.card }]}>
+                  <Icon name="chevron.left" size={16} tone="accent" weight="semibold" />
+                </Pressable>
+                <Pressable
+                  onPress={() => go(1)}
+                  disabled={!canGoForward}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Periodo successivo"
+                  style={[styles.arrow, { backgroundColor: theme.card }, !canGoForward && styles.disabled]}>
+                  <Icon name="chevron.right" size={16} tone="accent" weight="semibold" />
+                </Pressable>
+              </View>
+              <AppText numeric style={styles.bigNumber}>
+                {String(totals.count)}
+                <AppText variant="title2" weight="700">{totals.count === 1 ? ' allenamento' : ' allenamenti'}</AppText>
               </AppText>
-            </View>
-          ) : null}
-        </View>
-
-        {period === 'week' ? (
-          // Round 23, option B: seven dots in the colour of the day done, then the week's workouts.
-          <>
-            <WeekDots from={range.from} workouts={inside} today={today} onOpen={openDay} />
-            {inside.length > 0 ? (
-              <Chapter title="La settimana" line={howOften(period, totals.count, range.from, range.to, today)}>
-                <View>
-                  {[...inside].sort((a, b) => a.startedAt.localeCompare(b.startedAt)).map((workout, i) => (
-                    <WeekWorkout
-                      key={workout.id}
-                      workout={workout}
-                      divided={i > 0}
-                      onOpen={() => {
-                        haptics.selection();
-                        router.push({ pathname: '/training/session', params: { id: workout.id } });
-                      }}
-                    />
-                  ))}
+              {totals.count > 0 ? (
+                <AppText variant="subhead" tone="textSecondary" numeric>
+                  {`${formatWorkoutLengthShort(totals.seconds)} in palestra · ${totals.sets} serie`}
+                </AppText>
+              ) : null}
+              {compare ? (
+                <View style={[styles.compare, { backgroundColor: compare.trend === 'up' ? theme.accentSoft : theme.card }]}>
+                  {compare.trend !== 'same' ? <Icon name={compare.trend === 'up' ? 'arrow.up' : 'arrow.down'} size={12} weight="bold" tone={compare.trend === 'up' ? 'accent' : 'textSecondary'} /> : null}
+                  <AppText variant="subhead" weight="700" tone={compare.trend === 'up' ? 'accent' : 'textSecondary'}>
+                    {compare.text}
+                  </AppText>
                 </View>
+              ) : null}
+            </View>
+
+            {period === 'week' ? (
+              // Round 23, option B: seven dots in the colour of the day done, then the week's workouts.
+              <>
+                <WeekDots from={range.from} workouts={inside} today={today} onOpen={openDay} />
+                {inside.length > 0 ? (
+                  <Chapter title="La settimana" line={howOften(period, totals.count, range.from, range.to, today)}>
+                    <View>
+                      {[...inside].sort((a, b) => a.startedAt.localeCompare(b.startedAt)).map((workout, i) => (
+                        <WeekWorkout
+                          key={workout.id}
+                          workout={workout}
+                          divided={i > 0}
+                          onOpen={() => {
+                            haptics.selection();
+                            router.push({ pathname: '/training/session', params: { id: workout.id } });
+                          }}
+                        />
+                      ))}
+                    </View>
+                  </Chapter>
+                ) : null}
+              </>
+            ) : (
+            <Chapter title="Costanza" line={totals.count > 0 ? `${howOften(period, totals.count, range.from, range.to, today)} · tocca un giorno` : howOften(period, totals.count, range.from, range.to, today)}>
+              {period === 'year' ? <YearGrid workouts={inside} year={Number(range.from.slice(0, 4))} today={today} onOpen={openDay} swipe={pan} /> : <DayGrid period={period} from={range.from} workouts={inside} today={today} onOpen={openDay} />}
+              <Legend />
+            </Chapter>
+            )}
+
+            {loads && loads.length > 0 ? (
+              // Round 23, board 5: the weight on each exercise, how much it grew and how often; each
+              // opens its chart of steps.
+              <Chapter title="Carichi" line="Il peso delle serie allenanti · tocca un esercizio">
+                <View>
+                  {(allLoads ? loads : loads.slice(0, 6)).map((l, i) => {
+                    const still = l.gain <= 0;
+                    return (
+                      <Pressable
+                        key={l.exercise.id}
+                        onPress={() => {
+                          haptics.selection();
+                          router.push({ pathname: '/training/exercise', params: { id: l.exercise.id } });
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${names(l.exercise).title}, ${formatNumber(l.summary.current, 2)} chili, ${still ? loadPace(l.summary) : `più ${formatNumber(l.gain, 2)}`}`}
+                        style={({ pressed }) => [styles.loadRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.separator }, pressed && styles.pressed]}>
+                        <View style={styles.flex}>
+                          <AppText weight="600" numberOfLines={1}>
+                            {names(l.exercise).title}
+                          </AppText>
+                          <AppText variant="footnote" tone="textSecondary" numeric numberOfLines={1}>
+                            {`${formatNumber(l.summary.current, 2)} kg · ${loadPace(l.summary)}`}
+                          </AppText>
+                        </View>
+                        <AppText weight="700" numeric style={{ color: still ? theme.textSecondary : theme.accent }}>
+                          {still ? '=' : `+${formatNumber(l.gain, 2)} kg`}
+                        </AppText>
+                        <Icon name="chevron.right" size={13} tone="textTertiary" weight="semibold" />
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                {loads.length > 6 ? (
+                  <Pressable onPress={() => setAllLoads(!allLoads)} accessibilityRole="button" hitSlop={6}>
+                    <AppText variant="subhead" weight="600" tone="accent">
+                      {allLoads ? 'Mostra meno' : `Tutti gli esercizi (${loads.length})`}
+                    </AppText>
+                  </Pressable>
+                ) : null}
               </Chapter>
             ) : null}
-          </>
-        ) : (
-        <Chapter title="Costanza" line={totals.count > 0 ? `${howOften(period, totals.count, range.from, range.to, today)} · tocca un giorno` : howOften(period, totals.count, range.from, range.to, today)}>
-          {period === 'year' ? <YearGrid workouts={inside} year={Number(range.from.slice(0, 4))} today={today} onOpen={openDay} /> : <DayGrid period={period} from={range.from} workouts={inside} today={today} onOpen={openDay} />}
-          <Legend />
-        </Chapter>
-        )}
 
-        {loads && loads.length > 0 ? (
-          // Round 23, board 5: the weight on each exercise, how much it grew and how often; each
-          // opens its chart of steps.
-          <Chapter title="Carichi" line="Il peso delle serie allenanti · tocca un esercizio">
-            <View>
-              {(allLoads ? loads : loads.slice(0, 6)).map((l, i) => {
-                const still = l.gain <= 0;
-                return (
-                  <Pressable
-                    key={l.exercise.id}
-                    onPress={() => {
-                      haptics.selection();
-                      router.push({ pathname: '/training/exercise', params: { id: l.exercise.id } });
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${names(l.exercise).title}, ${formatNumber(l.summary.current, 2)} chili, ${still ? loadPace(l.summary) : `più ${formatNumber(l.gain, 2)}`}`}
-                    style={({ pressed }) => [styles.loadRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.separator }, pressed && styles.pressed]}>
-                    <View style={styles.flex}>
-                      <AppText weight="600" numberOfLines={1}>
-                        {names(l.exercise).title}
-                      </AppText>
-                      <AppText variant="footnote" tone="textSecondary" numeric numberOfLines={1}>
-                        {`${formatNumber(l.summary.current, 2)} kg · ${loadPace(l.summary)}`}
-                      </AppText>
-                    </View>
-                    <AppText weight="700" numeric style={{ color: still ? theme.textSecondary : theme.accent }}>
-                      {still ? '=' : `+${formatNumber(l.gain, 2)} kg`}
+            {times.workout !== null ? (
+              <Chapter title="Tempi" line="In media, in questo periodo">
+                <View>
+                  <TimeRow label="Un allenamento" value={formatWorkoutLengthShort(times.workout)} change={compareTimes(times.workout, timesBefore.workout, range)} />
+                  {times.between !== null ? <TimeRow divided label="Tra una serie e l’altra" value={formatDuration(times.between)} change={compareTimes(times.between, timesBefore.between, range)} /> : null}
+                  {times.work !== null ? <TimeRow divided label="Una serie" value={formatDuration(times.work)} change={compareTimes(times.work, timesBefore.work, range)} /> : null}
+                </View>
+                {times.between !== null ? (
+                  <View style={styles.timeChart}>
+                    <AppText variant="footnote" tone="textSecondary">
+                      Tra una serie e l’altra
                     </AppText>
-                    <Icon name="chevron.right" size={13} tone="textTertiary" weight="semibold" />
-                  </Pressable>
-                );
-              })}
-            </View>
-            {loads.length > 6 ? (
-              <Pressable onPress={() => setAllLoads(!allLoads)} accessibilityRole="button" hitSlop={6}>
-                <AppText variant="subhead" weight="600" tone="accent">
-                  {allLoads ? 'Mostra meno' : `Tutti gli esercizi (${loads.length})`}
-                </AppText>
-              </Pressable>
+                    <BarChart buckets={restBuckets(period, inside, range)} format={formatDuration} />
+                  </View>
+                ) : null}
+              </Chapter>
             ) : null}
-          </Chapter>
-        ) : null}
 
-        {times.workout !== null ? (
-          <Chapter title="Tempi" line="In media, in questo periodo">
-            <View>
-              <TimeRow label="Un allenamento" value={formatWorkoutLengthShort(times.workout)} change={compareTimes(times.workout, timesBefore.workout, range)} />
-              {times.between !== null ? <TimeRow divided label="Tra una serie e l’altra" value={formatDuration(times.between)} change={compareTimes(times.between, timesBefore.between, range)} /> : null}
-              {times.work !== null ? <TimeRow divided label="Una serie" value={formatDuration(times.work)} change={compareTimes(times.work, timesBefore.work, range)} /> : null}
-            </View>
-            {times.between !== null ? (
-              <View style={styles.timeChart}>
-                <AppText variant="footnote" tone="textSecondary">
-                  Tra una serie e l’altra
-                </AppText>
-                <BarChart buckets={restBuckets(period, inside, range)} format={formatDuration} />
-              </View>
+            {records && records.length > 0 ? (
+              <Chapter title="Record" line={records.length === 1 ? '1 esercizio più forte di sempre' : `${records.length} esercizi più forti di sempre`}>
+                {records.map((r) => (
+                  <View key={r.exercise.id} style={styles.record}>
+                    <AppText numberOfLines={1} style={styles.flex}>
+                      {names(r.exercise).title}
+                    </AppText>
+                    <AppText weight="600" numeric style={{ color: theme.ringCloser }}>
+                      {`+${formatNumber(r.gain, 1)} kg`}
+                    </AppText>
+                  </View>
+                ))}
+              </Chapter>
             ) : null}
-          </Chapter>
-        ) : null}
-
-        {records && records.length > 0 ? (
-          <Chapter title="Record" line={records.length === 1 ? '1 esercizio più forte di sempre' : `${records.length} esercizi più forti di sempre`}>
-            {records.map((r) => (
-              <View key={r.exercise.id} style={styles.record}>
-                <AppText numberOfLines={1} style={styles.flex}>
-                  {names(r.exercise).title}
-                </AppText>
-                <AppText weight="600" numeric style={{ color: theme.ringCloser }}>
-                  {`+${formatNumber(r.gain, 1)} kg`}
-                </AppText>
-              </View>
-            ))}
-          </Chapter>
-        ) : null}
-      </Animated.View>
+          </Animated.View>
+        </Animated.View>
+      </GestureDetector>
     </ScreenScroll>
   );
 }
@@ -406,7 +457,7 @@ const SQUARE_GAP = 3;
  * The whole year as on GitHub: a column a week, Monday on top, a square a day, greener the more
  * sets. It scrolls sideways and starts at today's end; a day with a workout opens it.
  */
-function YearGrid({ workouts, year, today, onOpen }: { workouts: readonly ProgressWorkout[]; year: number; today: DateKey; onOpen: (day: DateKey) => void }) {
+function YearGrid({ workouts, year, today, onOpen, swipe }: { workouts: readonly ProgressWorkout[]; year: number; today: DateKey; onOpen: (day: DateKey) => void; swipe: PanGesture }) {
   const theme = useTheme();
   const heat = useHeat();
   const sets = setsByDay(workouts);
@@ -420,7 +471,8 @@ function YearGrid({ workouts, year, today, onOpen }: { workouts: readonly Progre
           </AppText>
         ))}
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} ref={(view) => view?.scrollToEnd({ animated: false })}>
+      {/* The year's weeks scroll sideways under the finger: here the period's swipe waits. */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} block={swipe} ref={(view) => view?.scrollToEnd({ animated: false })}>
         <View>
           <View style={styles.yearMonths}>
             {columns.map((column, i) =>

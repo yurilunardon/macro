@@ -5,7 +5,7 @@
 import { File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
 
-import { geminiErrorText, messageForModel, pickModels, type CoachMessage } from '@/lib/coach';
+import { geminiErrorText, messageForModel, pickModels, readStream, thinkingChoices, type CoachMessage } from '@/lib/coach';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 const STORE = 'coach.json';
@@ -57,17 +57,25 @@ export function useCoachKey(): CoachKeyState {
 /** Long enough for a long answer; the phone's own limit (60 s with no bytes) would cut it. */
 const TIMEOUT_MS = 150_000;
 
+type RequestInit = { method?: string; body?: string; /** What has come so far, as it comes. */ onProgress?: (body: string) => void };
+
 /**
  * One request, through XMLHttpRequest rather than fetch: on iOS fetch gives up after a minute of
- * silence, and Gemini says nothing until the whole answer is written, so long answers read as
- * "no connection". Status 0 is a request that never got an answer.
+ * silence, and it can also hand over the answer piece by piece as it is written. Status 0 is a
+ * request that never got an answer.
  */
-function request(url: string, init?: { method?: string; body?: string }): Promise<{ status: number; body: string; timedOut: boolean }> {
+function request(url: string, init?: RequestInit): Promise<{ status: number; body: string; timedOut: boolean }> {
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
     xhr.open(init?.method ?? 'GET', url);
     xhr.timeout = TIMEOUT_MS;
     if (init?.body) xhr.setRequestHeader('Content-Type', 'application/json');
+    const progress = init?.onProgress;
+    if (progress) {
+      xhr.onprogress = () => {
+        if (xhr.status >= 200 && xhr.status < 300) progress(xhr.responseText ?? '');
+      };
+    }
     xhr.onload = () => resolve({ status: xhr.status, body: xhr.responseText ?? '', timedOut: false });
     xhr.onerror = () => resolve({ status: 0, body: '', timedOut: false });
     xhr.ontimeout = () => resolve({ status: 0, body: '', timedOut: true });
@@ -83,12 +91,22 @@ function retryDelay(body: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
-async function call(path: string, key: string, init?: { method?: string; body?: string }): Promise<unknown> {
+/** What the coach is doing, said while the user waits. */
+export type CoachProgress = {
+  /** The answer so far, while it is written. */
+  onText?: (text: string) => void;
+  /** A line on why it takes long: a busy model, another one tried. */
+  onStatus?: (status: string) => void;
+};
+
+async function call(path: string, key: string, init?: RequestInit, progress?: CoachProgress): Promise<unknown> {
   const url = `${API}/${path}${path.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}`;
   let response = await request(url, init);
   // A dropped connection, a busy model or a short limit: once more, after a pause, before giving up.
   const delay = response.status === 429 ? retryDelay(response.body) : null;
   if ((response.status === 0 && !response.timedOut) || response.status === 503 || (delay !== null && delay <= 20)) {
+    const pause = delay !== null ? Math.round(delay + 0.5) : 2;
+    progress?.onStatus?.(response.status === 429 ? `Limite del piano gratuito: riprovo tra ${pause} s` : response.status === 503 ? `Gemini è occupato: riprovo tra ${pause} s` : 'Connessione persa: riprovo');
     await wait(delay !== null ? delay * 1000 + 500 : 1500);
     response = await request(url, init);
   }
@@ -98,6 +116,7 @@ async function call(path: string, key: string, init?: { method?: string; body?: 
   if (response.status < 200 || response.status >= 300) {
     throw Object.assign(new CoachError(geminiErrorText(response.status, response.body)), { status: response.status, body: response.body });
   }
+  if (init?.onProgress) return response.body;
   try {
     return JSON.parse(response.body);
   } catch {
@@ -124,15 +143,6 @@ async function models(key: string, fresh = false): Promise<string[]> {
   }
 }
 
-/**
- * Gemini 3 and later think at length by default, which makes a short answer take a minute: a low
- * level is plenty for the coach. Older models get no setting, as they do not know it.
- */
-function thinkingFor(model: string): object | null {
-  const version = /^gemini-(\d+)/.exec(model);
-  return version && Number(version[1]) >= 3 ? { thinkingLevel: 'low' } : null;
-}
-
 /** Questions go one at a time: two at once on the free plan meet the per-minute limit sooner. */
 let queue: Promise<unknown> = Promise.resolve();
 function oneAtATime<T>(job: () => Promise<T>): Promise<T> {
@@ -152,11 +162,6 @@ export function forgetCoachKey(): void {
   set({ key: null, model: null });
 }
 
-type GenerateResponse = {
-  candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
-  promptFeedback?: { blockReason?: string };
-};
-
 /**
  * One answer to the conversation. The model that answered last goes first; on a limit or a missing
  * model the next Flash is tried.
@@ -166,51 +171,81 @@ export function askCoach(
   messages: readonly Pick<CoachMessage, 'role' | 'text' | 'about' | 'context'>[],
   /** The JSON shape the answer must have; without it, plain text. */
   schema?: object,
+  options: CoachProgress & {
+    /** Reading data rather than giving advice: the model thinks as little as it can. */
+    quick?: boolean;
+  } = {},
 ): Promise<string> {
-  return oneAtATime(() => ask(system, messages, schema));
+  if (queued > 0) options.onStatus?.('Aspetto che finisca la domanda di prima');
+  queued += 1;
+  return oneAtATime(() => ask(system, messages, schema, options)).finally(() => {
+    queued -= 1;
+  });
 }
 
-/** Models that refused the thinking setting: asked again without it. */
-const noThinking = new Set<string>();
+/** Questions waiting behind the one being answered. */
+let queued = 0;
 
-async function ask(system: string, messages: readonly Pick<CoachMessage, 'role' | 'text' | 'about' | 'context'>[], schema?: object): Promise<string> {
+/** The setting each model took last, so a refused one is not tried at every question. */
+const thinkingTaken = new Map<string, number>();
+
+async function ask(
+  system: string,
+  messages: readonly Pick<CoachMessage, 'role' | 'text' | 'about' | 'context'>[],
+  schema: object | undefined,
+  options: CoachProgress & { quick?: boolean },
+): Promise<string> {
   const key = state.key;
   if (!key) throw new CoachError('Manca la chiave di Gemini');
   const list = await models(key);
   const order = state.model && list.includes(state.model) ? [state.model, ...list.filter((m) => m !== state.model)] : list;
+  const quick = options.quick === true;
   let last: unknown = null;
-  for (const model of order.slice(0, 3)) {
+  for (const [n, model] of order.slice(0, 3).entries()) {
+    if (n > 0) options.onStatus?.(`Provo con ${model}`);
     try {
+      // Streamed: the answer shows as it is written, and the connection is never silent for long.
       const generate = (thinking: object | null) =>
-        call(`models/${model}:generateContent`, key, {
-          method: 'POST',
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: system }] },
-            contents: messages.map((m) => ({ role: m.role, parts: [{ text: messageForModel(m) }] })),
-            generationConfig: {
-              ...(schema ? { responseMimeType: 'application/json', responseSchema: schema } : {}),
-              ...(thinking ? { thinkingConfig: thinking } : {}),
+        call(
+          `models/${model}:streamGenerateContent?alt=sse`,
+          key,
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: system }] },
+              contents: messages.map((m) => ({ role: m.role, parts: [{ text: messageForModel(m) }] })),
+              generationConfig: {
+                ...(schema ? { responseMimeType: 'application/json', responseSchema: schema } : {}),
+                ...(thinking ? { thinkingConfig: thinking } : {}),
+              },
+            }),
+            onProgress: (body) => {
+              if (!options.onText) return;
+              const so = readStream(body).text;
+              if (so) options.onText(so);
             },
-          }),
-        });
-      const thinking = noThinking.has(model) ? null : thinkingFor(model);
-      let result: GenerateResponse;
-      try {
-        result = (await generate(thinking)) as GenerateResponse;
-      } catch (e) {
-        const { status, body } = e as { status?: number; body?: string };
-        if (!thinking || status !== 400 || !/thinking/i.test(body ?? '')) throw e;
-        noThinking.add(model);
-        result = (await generate(null)) as GenerateResponse;
+          },
+          options,
+        ) as Promise<string>;
+      const choices = thinkingChoices(model, quick);
+      const cacheKey = `${model}:${quick ? 'quick' : 'normal'}`;
+      let at = thinkingTaken.get(cacheKey) ?? 0;
+      let body: string;
+      for (;;) {
+        try {
+          body = await generate(choices[at]);
+          break;
+        } catch (e) {
+          const { status, body: error } = e as { status?: number; body?: string };
+          if (at >= choices.length - 1 || status !== 400 || !/thinking/i.test(error ?? '')) throw e;
+          at += 1;
+          thinkingTaken.set(cacheKey, at);
+        }
       }
-      if (result.promptFeedback?.blockReason) throw new CoachError('Gemini non ha voluto rispondere a questa domanda');
-      const candidate = result.candidates?.[0];
-      const text = (candidate?.content?.parts ?? [])
-        .filter((p) => !p.thought)
-        .map((p) => p.text ?? '')
-        .join('')
-        .trim();
-      if (!text) throw Object.assign(new CoachError(candidate?.finishReason === 'SAFETY' ? 'Gemini non ha voluto rispondere a questa domanda' : 'Risposta vuota, riprova'), { status: candidate?.finishReason === 'SAFETY' ? undefined : 500 });
+      const result = readStream(body);
+      if (result.blocked) throw new CoachError('Gemini non ha voluto rispondere a questa domanda');
+      const text = result.text.trim();
+      if (!text) throw Object.assign(new CoachError(result.finishReason === 'SAFETY' ? 'Gemini non ha voluto rispondere a questa domanda' : 'Risposta vuota, riprova'), { status: result.finishReason === 'SAFETY' ? undefined : 500 });
       if (model !== state.model) set({ model });
       return text;
     } catch (e) {

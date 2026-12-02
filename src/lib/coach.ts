@@ -262,6 +262,50 @@ export function pickModels(models: readonly ListedModel[]): string[] {
     .map((m) => m.id);
 }
 
+type GenerateResponse = {
+  candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
+  promptFeedback?: { blockReason?: string };
+};
+
+/**
+ * The pieces of a streamed answer ("data: {…}" lines), put together: the text written so far, the
+ * reason it ended and whether it was blocked.
+ */
+export function readStream(body: string): { text: string; finishReason: string | null; blocked: boolean } {
+  let text = '';
+  let finishReason: string | null = null;
+  let blocked = false;
+  for (const line of body.split('\n')) {
+    if (!line.startsWith('data:')) continue;
+    let chunk: GenerateResponse;
+    try {
+      chunk = JSON.parse(line.slice(5)) as GenerateResponse;
+    } catch {
+      // The last line may still be on its way.
+      continue;
+    }
+    if (chunk.promptFeedback?.blockReason) blocked = true;
+    const candidate = chunk.candidates?.[0];
+    for (const part of candidate?.content?.parts ?? []) if (!part.thought && part.text) text += part.text;
+    if (candidate?.finishReason) finishReason = candidate.finishReason;
+  }
+  return { text, finishReason, blocked };
+}
+
+/**
+ * How long the model thinks before writing, from the shortest it accepts: by default Gemini thinks
+ * at length, which makes even a short answer take a minute. Reading foods out of a sentence needs
+ * the least there is; a question gets a little more. A model that refuses one gets the next.
+ */
+export function thinkingChoices(model: string, quick: boolean): (object | null)[] {
+  const version = /^gemini-(\d+)/.exec(model);
+  if (version && Number(version[1]) >= 3) {
+    return quick ? [{ thinkingLevel: 'minimal' }, { thinkingLevel: 'low' }, null] : [{ thinkingLevel: 'low' }, null];
+  }
+  if (/^gemini-2\.5-flash/.test(model)) return quick ? [{ thinkingBudget: 0 }, null] : [{ thinkingBudget: 1024 }, null];
+  return [null];
+}
+
 /** What went wrong, said for the user, from Gemini's status and error. */
 export function geminiErrorText(status: number, body: string): string {
   let reason = '';

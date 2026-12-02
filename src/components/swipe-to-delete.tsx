@@ -1,3 +1,4 @@
+import type { SFSymbol } from 'expo-symbols';
 import { createContext, use, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
@@ -45,6 +46,14 @@ type SwipeToDeleteProps = {
   /** Asked once the row has slid out; resolving to false puts it back. */
   confirm?: () => Promise<boolean>;
   label?: string;
+  /** Another action than deleting: its symbol and colour (red and the bin by default). */
+  icon?: SFSymbol;
+  tint?: string;
+  /**
+   * The row is not going away (e.g. a dose unticked): once slid out it comes back, as a full swipe
+   * to mark as read does in Mail.
+   */
+  stays?: boolean;
   /**
    * The row closes its gap itself (the default). Lists that animate their own changes turn it
    * off: the row is removed as soon as it has slid out and the list moves the rest in one go,
@@ -58,7 +67,7 @@ type SwipeToDeleteProps = {
  * turns the whole row red, ticks, and deletes on release. The row then closes its gap.
  * Rows that use it should keep another way to delete for people who cannot swipe.
  */
-export function SwipeToDelete({ children, onDelete, confirm, label = 'Elimina', collapse: collapses = true }: SwipeToDeleteProps) {
+export function SwipeToDelete({ children, onDelete, confirm, label = 'Elimina', icon = 'trash.fill', tint, stays = false, collapse: collapses = true }: SwipeToDeleteProps) {
   const theme = useTheme();
   const x = useSharedValue(0);
   const startX = useSharedValue(0);
@@ -103,6 +112,11 @@ export function SwipeToDelete({ children, onDelete, confirm, label = 'Elimina', 
       return;
     }
     if (closeOpenRow === closeSelf) closeOpenRow = null;
+    if (stays) {
+      reset();
+      onDelete();
+      return;
+    }
     if (!collapses) {
       onDelete();
       return;
@@ -193,14 +207,14 @@ export function SwipeToDelete({ children, onDelete, confirm, label = 'Elimina', 
   return (
     <GestureDetector gesture={pan} touchAction="pan-y">
       <Animated.View style={[styles.container, containerStyle]} onLayout={onLayout}>
-        <Animated.View style={[styles.action, { backgroundColor: theme.danger }, actionStyle]}>
+        <Animated.View style={[styles.action, { backgroundColor: tint ?? theme.danger }, actionStyle]}>
           <Animated.View style={[styles.label, labelStyle]}>
             <Pressable
               onPress={() => slideOut()}
               accessibilityRole="button"
               accessibilityLabel={label}
               style={styles.labelButton}>
-              <Icon name="trash.fill" size={18} color="#FFFFFF" />
+              <Icon name={icon} size={18} color="#FFFFFF" />
               <AppText variant="caption" weight="600" style={styles.labelText}>
                 {label}
               </AppText>

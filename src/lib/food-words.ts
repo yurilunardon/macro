@@ -4,6 +4,7 @@
  * guesses amounts; the values come from the app's foods, except for those it does not have.
  */
 import type { Nutrients, Unit } from './nutrition';
+import { normalizeSearch } from './search';
 
 /** What the text is: a dish cooked from raw ingredients, or a meal already eaten. */
 export type WordsKind = 'recipe' | 'meal';
@@ -61,6 +62,24 @@ export const WORDS_SCHEMA = {
 } as const;
 
 /** The foods the model chooses from, one per line: "12|Pasta di semola, cruda|g". */
+/** Words that say nothing about which food: articles, amounts, "ho mangiato". */
+const NOT_FOODS = new Set(
+  'del della dello dei delle degli con una uno per sul sulla nel nella alla allo agli alle dal dalla circa poi mezzo mezza piatto porzione porzioni cucchiaio cucchiai cucchiaino pezzo pezzi fetta fette grammi gr ml litro bicchiere tazza ho mangiato bevuto preso anche piu poco tanto tipo fatto fatta confezione confezionato confezionata confezionati confezionate'.split(' '),
+);
+
+/**
+ * The beginnings of the words of a meal described, to find the basic foods it may mean: a few
+ * letters short of the end, so plurals and endings still match ("lasagne" finds "lasagna").
+ */
+export function catalogStems(text: string): string[] {
+  const stems = new Set<string>();
+  for (const word of normalizeSearch(text).split(' ')) {
+    if (word.length < 3 || /\d/.test(word) || NOT_FOODS.has(word)) continue;
+    stems.add(word.length >= 6 ? word.slice(0, -2) : word.length >= 4 ? word.slice(0, -1) : word);
+  }
+  return [...stems].slice(0, 12);
+}
+
 export function catalogText(foods: readonly CatalogFood[]): string {
   return foods.map((f) => `${f.id}|${f.brand ? `${f.name} (${f.brand})` : f.name}|${f.unit}`).join('\n');
 }

@@ -34,7 +34,7 @@ const READ_LIMIT_MS = 90_000;
 
 type State =
   | { phase: 'write' }
-  | { phase: 'reading' }
+  | { phase: 'reading'; status: string | null }
   | { phase: 'error'; message: string }
   | { phase: 'review'; title: string; items: (ReadItem & { on: boolean })[] };
 
@@ -51,7 +51,7 @@ function Words() {
   const kind: WordsKind = mode === 'ingredient' ? 'recipe' : 'meal';
   const given = useLocalSearchParams<{ text?: string }>().text?.trim() ?? '';
   const [text, setText] = useState(given);
-  const [state, setState] = useState<State>(given ? { phase: 'reading' } : { phase: 'write' });
+  const [state, setState] = useState<State>(given ? { phase: 'reading', status: null } : { phase: 'write' });
   const [adding, setAdding] = useState(false);
 
   // Each reading has its number: one cancelled, or given up on, is not shown when it comes back late.
@@ -59,9 +59,13 @@ function Words() {
   const read = (words: string) => {
     if (!words.trim()) return;
     const run = ++reading.current;
-    setState({ phase: 'reading' });
+    setState({ phase: 'reading', status: null });
+    // Why it takes long, when it does: a busy model, a limit, another model tried.
+    const onStatus = (status: string) => {
+      if (run === reading.current) setState((now) => (now.phase === 'reading' ? { phase: 'reading', status } : now));
+    };
     const late = new Promise<never>((_, reject) => setTimeout(() => reject(new CoachError('Gemini non ha risposto in tempo, riprova')), READ_LIMIT_MS));
-    Promise.race([readWords(db, kind, words), late])
+    Promise.race([readWords(db, kind, words, { onStatus }), late])
       .then((result) => {
         if (run !== reading.current) return;
         haptics.success();
@@ -97,7 +101,7 @@ function Words() {
         <AppText tone="textSecondary" align="center">
           {kind === 'recipe' ? 'Il coach sta leggendo la ricetta…' : 'Il coach sta componendo il pasto…'}
         </AppText>
-        <Waited />
+        <Waited status={state.status} />
         <Button title="Annulla" variant="plain" onPress={cancel} />
       </View>
     );
@@ -265,16 +269,16 @@ const styles = StyleSheet.create({
 });
 
 /** The seconds gone, once they are enough to wonder: so a slow answer does not look stuck. */
-function Waited() {
+function Waited({ status }: { status: string | null }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setSeconds((n) => n + 1), 1000);
     return () => clearInterval(timer);
   }, []);
-  if (seconds < 8) return null;
+  if (seconds < 8 && !status) return null;
   return (
     <AppText variant="footnote" tone="textTertiary" align="center" numeric>
-      {`Gemini ci sta mettendo un po’: ${seconds} s`}
+      {[status ?? 'Gemini ci sta mettendo un po’', seconds >= 8 ? `${seconds} s` : null].filter(Boolean).join(': ')}
     </AppText>
   );
 }

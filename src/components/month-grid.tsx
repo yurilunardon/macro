@@ -2,7 +2,7 @@ import type { SFSymbol } from 'expo-symbols';
 import { memo, useEffect, useMemo, useState, type ComponentRef, type RefObject } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { Spacing } from '@/constants/theme';
@@ -31,6 +31,8 @@ export const MONTH_ROWS_TOP = HEADER + LETTERS;
 const CIRCLE = 36;
 const COVER = 240;
 const MOST_WEEKS = 6;
+const TITLE_IN = FadeIn.duration(200);
+const TITLE_OUT = FadeOut.duration(120);
 const WEEKDAYS = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
 
 /**
@@ -173,6 +175,15 @@ export function MonthGrid({ selected, today, scroll, pulse, lift, geometry, view
           </Animated.View>
         </View>
       </GestureDetector>
+      {/* As in Apple's own calendar pickers: the name and the arrows stay where they are while the
+          days slide under them, and the name changes once the new month is there. */}
+      <View style={styles.title} pointerEvents="none">
+        <Animated.View key={month} entering={TITLE_IN} exiting={TITLE_OUT} style={styles.titleText}>
+          <AppText variant="title2" accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={1.3}>
+            {formatMonth(month)}
+          </AppText>
+        </Animated.View>
+      </View>
       <View style={styles.arrows}>
         <Pressable onPress={() => onChangeMonth(-1)} hitSlop={4} accessibilityRole="button" accessibilityLabel="Mese precedente" style={({ pressed }) => [styles.arrow, pressed && styles.pressed]}>
           <Icon name="chevron.left" size={18} tone="accent" weight="semibold" />
@@ -293,11 +304,8 @@ const MonthPage = memo(function MonthPage({
       pointerEvents="box-none"
       accessibilityElementsHidden={!onScreen}
       importantForAccessibility={onScreen ? 'auto' : 'no-hide-descendants'}>
-      <View style={styles.header}>
-        <AppText variant="title2" accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={1.3}>
-          {formatMonth(month)}
-        </AppText>
-      </View>
+      {/* The month's name stays still above, with the arrows: only the days slide. */}
+      <View style={styles.header} />
       {letters}
       {weeks.map((week, index) =>
         index === pinnedWeek ? (
@@ -383,7 +391,9 @@ const styles = StyleSheet.create({
   grid: { zIndex: 1, marginBottom: Spacing.sm },
   months: { height: HEADER + LETTERS + MOST_WEEKS * ROW },
   page: { position: 'absolute', top: 0 },
-  header: { height: HEADER, justifyContent: 'center', paddingLeft: Spacing.xs, paddingRight: 88 },
+  header: { height: HEADER },
+  title: { position: 'absolute', top: 0, left: 0, right: 88, height: HEADER },
+  titleText: { position: 'absolute', top: 0, bottom: 0, left: Spacing.xs, right: 0, justifyContent: 'center' },
   arrows: { position: 'absolute', top: 0, right: 0, flexDirection: 'row' },
   arrow: { width: 44, height: HEADER, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.5 },

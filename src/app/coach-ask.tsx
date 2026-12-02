@@ -1,7 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/app-text';
 import { Button } from '@/components/button';
@@ -54,10 +56,19 @@ function Ask() {
     void sender.send(params.question, { about, context: context ?? undefined });
   }, [params.question, ready, about, context, sender]);
 
+  // As in the coach's chat: the bar rises with the keyboard, frame by frame, nothing measured.
+  const keyboard = useAnimatedKeyboard();
+  const insets = useSafeAreaInsets();
+  const bottom = insets.bottom;
+  const lift = useAnimatedStyle(() => ({ paddingBottom: Math.max(keyboard.height.value, bottom) }));
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', () => scroll.current?.scrollToEnd({ animated: true }));
+    return () => shown.remove();
+  }, []);
+
   const withAbout = { ...sender, send: (text: string) => sender.send(text, { about, context: context ?? undefined }) };
 
   return (
-    // No scroll view around the bar: in a sheet the keyboard lifts the whole sheet.
     <View style={[styles.flex, { backgroundColor: theme.background }]}>
       <View style={styles.header}>
         <AppText variant="title3" style={styles.flex}>
@@ -68,25 +79,29 @@ function Ask() {
       <View style={styles.about}>
         <AboutChip text={about} />
       </View>
-      <ScrollView
-        ref={scroll}
-        style={styles.flex}
-        contentContainerStyle={chatStyles.messages}
-        keyboardDismissMode="interactive"
-        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
-        {messages.length === 0 && !sender.pending ? (
-          <AppText tone="textSecondary">Chiedi quello che vuoi su questo: il coach vede anche il resto dei tuoi dati.</AppText>
-        ) : (
-          <Messages messages={messages.map((m) => ({ ...m, about: undefined }))} sender={{ ...sender, pending: sender.pending ? { ...sender.pending, about: undefined } : null }} />
-        )}
-      </ScrollView>
-      <InputBar sender={withAbout} autoFocus={!params.question} />
+      <Animated.View style={[styles.flex, lift]}>
+        <ScrollView
+          ref={scroll}
+          style={styles.scroll}
+          contentContainerStyle={chatStyles.messages}
+          keyboardDismissMode="interactive"
+          onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
+          {messages.length === 0 && !sender.pending ? (
+            <AppText tone="textSecondary">Chiedi quello che vuoi su questo: il coach vede anche il resto dei tuoi dati.</AppText>
+          ) : (
+            <Messages messages={messages.map((m) => ({ ...m, about: undefined }))} sender={{ ...sender, pending: sender.pending ? { ...sender.pending, about: undefined } : null }} />
+          )}
+        </ScrollView>
+        <InputBar sender={withAbout} autoFocus={!params.question} />
+      </Animated.View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  // What scrolls stays inside its own frame, never over the title above it.
+  scroll: { flex: 1, overflow: 'hidden' },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.lg, paddingTop: Spacing.lg, minHeight: 44 },
   about: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.xs },
 });

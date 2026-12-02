@@ -97,8 +97,9 @@ export default function RootLayout() {
               />
               <Stack.Screen
                 name="coach-ask"
-                // Over what was on screen; the keyboard lifts the sheet, the bar stays on it.
-                options={{ presentation: 'formSheet', sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true, headerShown: false }}
+                // A whole page, as the coach's own chat: in a sheet at half height the messages were
+                // drawn over its title once the keyboard or an answer came.
+                options={{ presentation: 'modal', headerShown: false }}
               />
               <Stack.Screen
                 name="exercise-new"

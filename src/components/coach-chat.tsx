@@ -3,7 +3,7 @@
  * the rest of the app: the bubbles, the bar to write in, the key form, and sending.
  */
 import { useSQLiteContext } from 'expo-sqlite';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
@@ -13,7 +13,7 @@ import { FieldRow } from '@/components/form';
 import { Icon } from '@/components/icon';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { CoachMessage } from '@/lib/coach';
+import { parseReply, type CoachMessage } from '@/lib/coach';
 import type { DateKey } from '@/lib/dates';
 import { coachFailure, saveCoachKey } from '@/services/coach';
 import { sendToCoach } from '@/services/coach-work';
@@ -23,6 +23,10 @@ export type CoachSender = {
   /** The question just sent, shown before it is written. */
   pending: CoachMessage | null;
   waiting: boolean;
+  /** The answer as it is written, before it is kept. */
+  partial: string | null;
+  /** Why it is taking long, when it is. */
+  status: string | null;
   error: string | null;
   /** True when it went; on a failure the error says why. */
   send: (text: string, about?: { about?: string; context?: string }) => Promise<boolean>;
@@ -33,6 +37,8 @@ export function useCoachSender(today: DateKey): CoachSender {
   const db = useSQLiteContext();
   const [pending, setPending] = useState<CoachMessage | null>(null);
   const [waiting, setWaiting] = useState(false);
+  const [partial, setPartial] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const send = async (text: string, about?: { about?: string; context?: string }) => {
@@ -42,9 +48,15 @@ export function useCoachSender(today: DateKey): CoachSender {
     setError(null);
     setPending(question);
     setWaiting(true);
+    setPartial(null);
+    setStatus(null);
     haptics.selection();
     try {
-      await sendToCoach(db, today, question);
+      await sendToCoach(db, today, question, {
+        // The notes and profile lines are kept apart: only what is said shows.
+        onText: (text) => setPartial(parseReply(text).text),
+        onStatus: setStatus,
+      });
       haptics.success();
       return true;
     } catch (e) {
@@ -54,10 +66,12 @@ export function useCoachSender(today: DateKey): CoachSender {
     } finally {
       setPending(null);
       setWaiting(false);
+      setPartial(null);
+      setStatus(null);
     }
   };
 
-  return { pending, waiting, error, send };
+  return { pending, waiting, partial, status, error, send };
 }
 
 /** What a question is about, as a small label over it. */
@@ -82,9 +96,16 @@ export function Messages({ messages, sender, model }: { messages: readonly Coach
       {shown.map((m, i) => (
         <Bubble key={`${m.at}-${i}`} message={m} showAbout={m.about !== undefined && m.about !== shown[i - 2]?.about} />
       ))}
-      {sender.waiting ? (
+      {sender.waiting && sender.partial ? (
         <View style={[styles.bubble, styles.modelBubble, { backgroundColor: theme.card }]}>
-          <ActivityIndicator />
+          <Markdown text={sender.partial} />
+        </View>
+      ) : sender.waiting ? (
+        <View style={styles.waiting}>
+          <View style={[styles.bubble, styles.modelBubble, { backgroundColor: theme.card }]}>
+            <ActivityIndicator />
+          </View>
+          <WaitLine status={sender.status} />
         </View>
       ) : null}
       {sender.error ? (
@@ -98,6 +119,25 @@ export function Messages({ messages, sender, model }: { messages: readonly Coach
         </AppText>
       ) : null}
     </>
+  );
+}
+
+/**
+ * Under the coach thinking: after a few seconds how long it has been, and why when it is known (a
+ * busy model, a limit, another model tried), so a long wait does not look stuck.
+ */
+export function WaitLine({ status, after = 6 }: { status: string | null; after?: number }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  if (!status && seconds < after) return null;
+  return (
+    <AppText variant="footnote" tone="textSecondary" numeric>
+      {[status, seconds >= after ? `${seconds} s` : null].filter(Boolean).join(' · ')}
+    </AppText>
   );
 }
 
@@ -260,6 +300,7 @@ const styles = StyleSheet.create({
   bubble: { maxWidth: '86%', borderRadius: 18, borderCurve: 'continuous', paddingHorizontal: 14, paddingVertical: 10 },
   userBubble: { alignSelf: 'flex-end' },
   modelBubble: { alignSelf: 'flex-start' },
+  waiting: { gap: Spacing.xs, alignItems: 'flex-start' },
   markdown: { gap: 2 },
   gap: { height: 6 },
   bulletRow: { flexDirection: 'row', gap: 6 },

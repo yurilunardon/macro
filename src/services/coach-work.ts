@@ -35,7 +35,7 @@ import {
 import { parseSupplementDay, SUPPLEMENT_DAY_SCHEMA, supplementDayQuestion, type DayDose, type DoseMove } from '@/lib/coach-supplements';
 import type { DateKey } from '@/lib/dates';
 
-import { askCoach, CoachError } from './coach';
+import { askCoach, CoachError, type CoachProgress } from './coach';
 
 const running = new Map<string, Promise<void>>();
 const failed = new Set<string>();
@@ -66,12 +66,12 @@ function clockNow(): string {
 }
 
 /** A question to the coach and its answer, kept in the conversation; what it learned goes on the card. */
-export async function sendToCoach(db: SQLiteDatabase, today: DateKey, question: CoachMessage): Promise<void> {
+export async function sendToCoach(db: SQLiteDatabase, today: DateKey, question: CoachMessage, progress: CoachProgress = {}): Promise<void> {
   const [snapshot, { messages }] = await Promise.all([getCoachSnapshot(db, today), getCoachChat(db)]);
   const history = [...messages, question].slice(-CHAT_SENT);
   // The conversation starts with a question: one the model asked first is left out.
   while (history.length > 0 && history[0].role !== 'user') history.shift();
-  const reply = parseReply(await askCoach(systemPrompt(snapshot), history));
+  const reply = parseReply(await askCoach(systemPrompt(snapshot), history, undefined, progress));
   await addCoachMessages(db, [question, { role: 'model', text: reply.text, at: new Date().toISOString() }]);
   await addCoachNotes(db, newNotes(snapshot.notes, reply.notes));
   await updateCoachProfile(db, reply.profile);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { geminiErrorText, lastWeek, messageForModel, newNotes, parseReply, parseWeek, pickModels, readyQuestion, snapshotText, type CoachSnapshot } from '../coach';
+import { geminiErrorText, lastWeek, messageForModel, newNotes, parseReply, parseWeek, pickModels, readStream, readyQuestion, snapshotText, thinkingChoices, type CoachSnapshot } from '../coach';
 
 describe('parseReply', () => {
   it('takes the notes out of the reply', () => {
@@ -122,5 +122,33 @@ describe('readyQuestion', () => {
     expect(readyQuestion(21, { kcal: 2700, protein: 150 }, target)).toBe('Ho superato di 300 kcal, come sistemo?');
     expect(readyQuestion(21, { kcal: 2400, protein: 150 }, target)).toBeNull();
     expect(readyQuestion(21, { kcal: 2400, protein: 50 }, null)).toBeNull();
+  });
+});
+
+describe('readStream', () => {
+  it('puts the pieces of a streamed answer together, without the thoughts', () => {
+    const body = [
+      'data: {"candidates":[{"content":{"parts":[{"text":"pensando","thought":true}]}}]}',
+      '',
+      'data: {"candidates":[{"content":{"parts":[{"text":"Ciao, "}]}}]}',
+      '',
+      'data: {"candidates":[{"content":{"parts":[{"text":"oggi riposo."}]},"finishReason":"STOP"}]}',
+      '',
+    ].join('\r\n');
+    expect(readStream(body)).toEqual({ text: 'Ciao, oggi riposo.', finishReason: 'STOP', blocked: false });
+  });
+
+  it('skips a last line still on its way, and says when it was blocked', () => {
+    expect(readStream('data: {"candidates":[{"content":{"parts":[{"text":"A"}]}}]}\n\ndata: {"cand').text).toBe('A');
+    expect(readStream('data: {"promptFeedback":{"blockReason":"SAFETY"}}\n\n').blocked).toBe(true);
+  });
+});
+
+describe('thinkingChoices', () => {
+  it('asks the least thinking first, then a little more, then none set', () => {
+    expect(thinkingChoices('gemini-3-flash', true)).toEqual([{ thinkingLevel: 'minimal' }, { thinkingLevel: 'low' }, null]);
+    expect(thinkingChoices('gemini-3.5-flash', false)).toEqual([{ thinkingLevel: 'low' }, null]);
+    expect(thinkingChoices('gemini-2.5-flash', true)).toEqual([{ thinkingBudget: 0 }, null]);
+    expect(thinkingChoices('gemini-2.0-flash', true)).toEqual([null]);
   });
 });

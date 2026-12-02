@@ -1,22 +1,36 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { COACH_BRAND, type CatalogFood, type WordsItem } from '@/lib/food-words';
+import { COACH_BRAND, catalogStems, type CatalogFood, type WordsItem } from '@/lib/food-words';
 import type { Food } from '@/lib/nutrition';
 
 import { getFood, insertFood } from './foods';
 
 /**
- * The foods the coach chooses from: the basic ones, the user's own and recipes, favourites and
- * the ones logged lately. Packaged products seen once in a search are left out.
+ * The foods the coach chooses from: the user's own and recipes, favourites and the ones logged
+ * lately, and of the basic ones only those whose name shares a word with the text. All the basic
+ * ones made the question several times longer, and the wait with it.
  */
-export async function getWordsCatalog(db: SQLiteDatabase): Promise<CatalogFood[]> {
-  return db.getAllAsync<CatalogFood>(
+export async function getWordsCatalog(db: SQLiteDatabase, text: string): Promise<CatalogFood[]> {
+  const own = await db.getAllAsync<CatalogFood>(
     `SELECT id, name, brand, unit FROM foods
-     WHERE source IN ('generic', 'custom', 'recipe') OR favorite = 1
+     WHERE source IN ('custom', 'recipe') OR favorite = 1
        OR id IN (SELECT food_id FROM entries WHERE food_id IS NOT NULL GROUP BY food_id ORDER BY MAX(created_at) DESC LIMIT 80)
-     ORDER BY CASE source WHEN 'generic' THEN 1 ELSE 0 END, id
-     LIMIT 700`,
+     ORDER BY id DESC
+     LIMIT 250`,
   );
+  const stems = catalogStems(text);
+  const basic =
+    stems.length === 0
+      ? []
+      : await db.getAllAsync<CatalogFood>(
+          `SELECT id, name, brand, unit FROM foods
+           WHERE source = 'generic' AND (${stems.map(() => 'search_text LIKE ?').join(' OR ')})
+           ORDER BY id
+           LIMIT 200`,
+          ...stems.map((stem) => `%${stem}%`),
+        );
+  const seen = new Set(own.map((f) => f.id));
+  return [...own, ...basic.filter((f) => !seen.has(f.id))];
 }
 
 /** The food of each item; those the coach made up become the user's own, found again next time. */

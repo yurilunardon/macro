@@ -10,7 +10,7 @@ import { copyEntry, copyMeal, deleteEntry, deleteMealEntries, getEntriesForDate,
 import { prefetch, useLiveQuery } from '@/db/live';
 import { recentFoodsScreen } from '@/db/screens';
 import { saveMealFromDiary } from '@/db/saved-meals';
-import { getDoseChanges, getDoseTimes, getSupplements, setDoseTaken } from '@/db/supplements';
+import { getDoseChanges, getDoseTimes, getSupplements, setDoseSkipped, setDoseTaken } from '@/db/supplements';
 import { Radius, Spacing } from '@/constants/theme';
 import { useActivityColors } from '@/hooks/use-activity-colors';
 import { useTheme } from '@/hooks/use-theme';
@@ -278,6 +278,30 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
     }
     mark(true);
     await take(date === today ? now.toISOString() : isoAt(date, dose.planned));
+  };
+
+  // Swiped from the right: a dose taken is unticked and stays; one still to take is skipped for the
+  // day and goes, hidden at once rather than when the list has read it again.
+  const [skipping, setSkipping] = useState<ReadonlySet<string>>(new Set());
+  const untickDose = async (dose: SupplementDose) => {
+    setTicks((now) => new Map(now).set(dose.key, { done: false, from: dose.done }));
+    await setDoseTaken(db, dose.supplement.id, date, dose.index, false, undefined);
+  };
+  const skipDose = async (dose: SupplementDose) => {
+    setSkipping((now) => new Set(now).add(dose.key));
+    await setDoseSkipped(db, dose.supplement.id, date, dose.index, true);
+    toast.show(`${dose.supplement.name} saltato`, 'forward.fill', {
+      label: 'Annulla',
+      onPress: () => {
+        void setDoseSkipped(db, dose.supplement.id, date, dose.index, false).then(() =>
+          setSkipping((now) => {
+            const next = new Set(now);
+            next.delete(dose.key);
+            return next;
+          }),
+        );
+      },
+    });
   };
 
   const copyEntryTo = async (entry: Entry) => {
@@ -577,16 +601,32 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
                 })}
                 {/* The supplements of the meal's hours, from the calendar: ticked here, ticked there. */}
                 {data.doses
-                  .filter((d) => mealForClock(d.at) === meal.key)
-                  .map((dose) => (
-                    <Animated.View
-                      key={dose.key}
-                      entering={doseMeals.moved.has(dose.key) ? DOSE_IN : undefined}
-                      exiting={DOSE_OUT}
-                      layout={draining ? DRAIN_LAYOUT : MEAL_LAYOUT}>
-                      <DoseRow dose={dose} done={ticks.get(dose.key)?.done ?? dose.done} interactive={interactive} onToggle={() => void toggleDose(dose)} />
-                    </Animated.View>
-                  ))}
+                  .filter((d) => mealForClock(d.at) === meal.key && !skipping.has(d.key))
+                  .map((dose) => {
+                    const done = ticks.get(dose.key)?.done ?? dose.done;
+                    const row = <DoseRow dose={dose} done={done} interactive={interactive} onToggle={() => void toggleDose(dose)} />;
+                    return (
+                      <Animated.View
+                        key={dose.key}
+                        entering={doseMeals.moved.has(dose.key) ? DOSE_IN : undefined}
+                        exiting={DOSE_OUT}
+                        layout={draining ? DRAIN_LAYOUT : MEAL_LAYOUT}>
+                        {!interactive ? (
+                          row
+                        ) : done ? (
+                          // Swiped from the right, as foods are deleted: a dose taken is unticked…
+                          <SwipeToDelete key="done" label="Togli" icon="arrow.uturn.backward" tint={theme.textSecondary} stays onDelete={() => void untickDose(dose)}>
+                            {row}
+                          </SwipeToDelete>
+                        ) : (
+                          // …and one still to take is skipped for the day.
+                          <SwipeToDelete key="todo" label="Salta" icon="forward.fill" tint={theme.warning} collapse={false} onDelete={() => void skipDose(dose)}>
+                            {row}
+                          </SwipeToDelete>
+                        )}
+                      </Animated.View>
+                    );
+                  })}
                 {/* The sheet to add grows out of this row and shrinks back into it. */}
                 {interactive ? (
                   <Animated.View key="add" layout={draining ? DRAIN_LAYOUT : MEAL_LAYOUT}>

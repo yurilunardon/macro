@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { catalogText, looksLikeSeveral, parseWords, type CatalogFood } from '../food-words';
+import { catalogStems, catalogText, looksLikeSeveral, parseWords, type CatalogFood } from '../food-words';
 
 const catalog: CatalogFood[] = [
   { id: 12, name: 'Pasta di semola, cruda', brand: null, unit: 'g' },
@@ -62,5 +62,17 @@ describe('looksLikeSeveral', () => {
     expect(looksLikeSeveral('pane con prosciutto')).toBe(true);
     expect(looksLikeSeveral('petto di pollo')).toBe(false);
     expect(looksLikeSeveral('yogurt greco')).toBe(false);
+  });
+});
+
+describe('catalogStems', () => {
+  it('keeps the food words, a little short of their end', () => {
+    expect(catalogStems('Pasticcio Giovanni Rana')).toEqual(['pasticc', 'giovan', 'ran']);
+    expect(catalogStems('lasagne confezionate')).toEqual(['lasag']);
+  });
+
+  it('leaves out amounts and the words around them', () => {
+    expect(catalogStems('ho mangiato 200 g di pasta con il pollo')).toEqual(['past', 'poll']);
+    expect(catalogStems('')).toEqual([]);
   });
 });
