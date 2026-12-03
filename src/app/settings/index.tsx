@@ -163,6 +163,16 @@ export default function SettingsScreen() {
         />
       </ListGroup>
 
+      <SectionTitle>Gemini</SectionTitle>
+      <ListGroup>
+        <Row
+          title="Gemini"
+          subtitle="Chiave, prova della connessione, ultime chiamate"
+          icon={<Icon name="sparkles" size={20} tone="accent" />}
+          onPress={() => router.push('/settings/gemini')}
+        />
+      </ListGroup>
+
       <SectionTitle>Backup</SectionTitle>
       <ListGroup>
         <Row

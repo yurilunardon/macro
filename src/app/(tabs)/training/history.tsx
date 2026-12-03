@@ -72,7 +72,7 @@ export default function HistoryScreen() {
                       <Link.MenuAction
                         icon="sparkles"
                         onPress={() => openCoach(router, { about: `${item.workout.name} di ${formatLongDate(item.workout.date).toLowerCase()}`, workout: item.workout.id })}>
-                        Chiedi al coach
+                        Chiedi a Gemini
                       </Link.MenuAction>
                       <Link.MenuAction icon="trash" destructive onPress={() => void confirm().then((ok) => { if (ok) void deleteWorkout(db, item.workout.id); })}>
                         Elimina

@@ -15,7 +15,7 @@ export async function readWords(db: SQLiteDatabase, kind: WordsKind, text: strin
   // Reading foods out of a sentence: the model thinks as little as it can, which is most of the wait.
   const answer = await askCoach(wordsSystem(catalog), [{ role: 'user', text: wordsQuestion(kind, text) }], WORDS_SCHEMA, { ...progress, quick: true });
   const result = parseWords(answer, new Map(catalog.map((f) => [f.id, f])), kind);
-  if (!result) throw new CoachError('Il coach non ha trovato alimenti in questo testo');
+  if (!result) throw new CoachError('Gemini non ha trovato alimenti in questo testo');
   const items: ReadItem[] = [];
   for (const item of result.items) {
     if (item.food.kind === 'new') {

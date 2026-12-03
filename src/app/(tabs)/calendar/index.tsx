@@ -67,7 +67,7 @@ export default function CalendarScreen() {
           Without a key the button opens the coach, where it is connected.
         */}
         {key ? (
-          <Stack.Toolbar.Menu icon="sparkles" accessibilityLabel="Coach">
+          <Stack.Toolbar.Menu icon="sparkles" accessibilityLabel="Gemini">
             <Stack.Toolbar.MenuAction
               icon="sun.max"
               onPress={() => openCoach(router, { about: 'Oggi', question: 'Cosa conta oggi? Dimmelo in poche righe.' })}>
@@ -86,11 +86,11 @@ export default function CalendarScreen() {
               </Stack.Toolbar.MenuAction>
             )}
             <Stack.Toolbar.MenuAction icon="bubble.left.and.bubble.right" onPress={() => router.push('/coach')}>
-              Apri il coach
+              Apri Gemini
             </Stack.Toolbar.MenuAction>
           </Stack.Toolbar.Menu>
         ) : (
-          <Stack.Toolbar.Button icon="sparkles" accessibilityLabel="Coach" onPress={() => router.push('/coach')} />
+          <Stack.Toolbar.Button icon="sparkles" accessibilityLabel="Gemini" onPress={() => router.push('/coach')} />
         )}
         <Stack.Toolbar.Button accessibilityLabel="Il piano" onPress={() => router.push('/calendar/plan')}>
           Il piano

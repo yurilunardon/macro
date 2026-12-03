@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -44,6 +44,7 @@ export default function CoachScreen() {
 }
 
 function Coach() {
+  const router = useRouter();
   const db = useSQLiteContext();
   const theme = useTheme();
   const today = useToday();
@@ -58,7 +59,7 @@ function Coach() {
     ]);
 
   const leave = () =>
-    Alert.alert('Togliere la chiave?', 'Il coach smette di rispondere finché non ne incolli una.', [
+    Alert.alert('Togliere la chiave?', 'Gemini smette di rispondere finché non ne incolli una.', [
       { text: 'Annulla', style: 'cancel' },
       { text: 'Togli', style: 'destructive', onPress: forgetCoachKey },
     ]);
@@ -74,6 +75,9 @@ function Coach() {
         <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="Altro">
           <Stack.Toolbar.MenuAction icon="square.and.pencil" onPress={restart}>
             Nuova conversazione
+          </Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction icon="stethoscope" onPress={() => router.push('/settings/gemini')}>
+            Prova la connessione
           </Stack.Toolbar.MenuAction>
           <Stack.Toolbar.MenuAction icon="key" destructive onPress={leave}>
             Togli la chiave di Gemini
@@ -128,7 +132,7 @@ function YouTab({ onAsk }: { onAsk: (text: string) => void }) {
               <Row key={f.key} title={f.label} subtitle={data.profile[f.key]} onPress={() => edit(f)} />
             ))}
           </ListGroup>
-          <SectionFooter>Il coach la legge prima di ogni risposta e la aggiorna quando gli racconti qualcosa. Tocca una riga per correggerla.</SectionFooter>
+          <SectionFooter>Gemini la legge prima di ogni risposta e la aggiorna quando gli racconti qualcosa. Tocca una riga per correggerla.</SectionFooter>
         </>
       ) : null}
       {missing.length > 0 ? (
@@ -145,7 +149,7 @@ function YouTab({ onAsk }: { onAsk: (text: string) => void }) {
               />
             ))}
           </ListGroup>
-          <SectionFooter>«Rispondi» apre la chat: il coach ti fa le domande e riempie la riga.</SectionFooter>
+          <SectionFooter>«Rispondi» apre la chat: Gemini ti fa le domande e riempie la riga.</SectionFooter>
         </>
       ) : null}
       {data.notes.length > 0 ? (
@@ -195,7 +199,7 @@ function WeekTab({ today }: { today: DateKey }) {
     <ScrollView contentContainerStyle={styles.page}>
       {!has ? (
         <View style={styles.block}>
-          <AppText tone="textSecondary">Ogni lunedì il coach guarda la settimana prima: cibo, allenamenti, peso, e propone dei cambi che puoi applicare con un tocco.</AppText>
+          <AppText tone="textSecondary">Ogni lunedì Gemini guarda la settimana prima: cibo, allenamenti, peso, e propone dei cambi che puoi applicare con un tocco.</AppText>
           <Button title="Analizza la settimana scorsa" onPress={() => void analyse()} loading={busy} />
         </View>
       ) : null}
@@ -316,7 +320,7 @@ function Chat({ sender }: { sender: CoachSender }) {
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
         {empty ? (
           <View style={styles.empty}>
-            <AppText variant="title3">Ciao, sono il tuo coach</AppText>
+            <AppText variant="title3">Ciao, sono Gemini</AppText>
             <AppText tone="textSecondary">
               Vedo il diario delle ultime due settimane, gli allenamenti dell’ultimo mese con i carichi, il peso, la scheda, gli integratori e il calendario. Quello che mi racconti di te lo scrivo nella tua scheda, in «Tu».
             </AppText>

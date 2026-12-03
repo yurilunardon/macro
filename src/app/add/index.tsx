@@ -260,7 +260,7 @@ export default function AddScreen() {
           {/* Last, always in the same place: as the results come in, nothing above them moves. */}
           {coachKey && mode !== 'favorite' && trimmed.length >= 2 ? (
             <>
-            <SectionTitle>Con il coach</SectionTitle>
+            <SectionTitle>Con Gemini</SectionTitle>
             <ListGroup>
               <Pressable
                 onPress={() => router.push({ pathname: '/add/words', params: { ...params, text: trimmed } })}
@@ -269,7 +269,7 @@ export default function AddScreen() {
                 <Icon name="sparkles" size={20} tone="accent" />
                 <View style={styles.flex}>
                   <AppText tone="accent" weight="600">
-                    {looksLikeSeveral(trimmed) ? (mode === 'ingredient' ? 'Leggi gli ingredienti con il coach' : 'Componi il pasto con il coach') : mode === 'ingredient' ? 'Leggi con il coach' : 'Chiedi al coach i valori'}
+                    {looksLikeSeveral(trimmed) ? (mode === 'ingredient' ? 'Leggi gli ingredienti con Gemini' : 'Componi il pasto con Gemini') : mode === 'ingredient' ? 'Leggi con Gemini' : 'Chiedi a Gemini i valori'}
                   </AppText>
                   <AppText variant="footnote" tone="textSecondary" numberOfLines={1}>
                     {`«${trimmed}»`}

@@ -31,7 +31,7 @@ function Ask() {
   const theme = useTheme();
   const today = useToday();
   const params = useLocalSearchParams<{ about?: string; context?: string; question?: string; workout?: string }>();
-  const about = params.about ?? 'Coach';
+  const about = params.about ?? 'Gemini';
   const sender = useCoachSender(today);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   // Only what is said from now on: the sheet is about one thing.
@@ -72,7 +72,7 @@ function Ask() {
     <View style={[styles.flex, { backgroundColor: theme.background }]}>
       <View style={styles.header}>
         <AppText variant="title3" style={styles.flex}>
-          Coach
+          Gemini
         </AppText>
         <Button title="Fine" variant="plain" compact onPress={() => router.back()} />
       </View>
@@ -87,7 +87,7 @@ function Ask() {
           keyboardDismissMode="interactive"
           onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
           {messages.length === 0 && !sender.pending ? (
-            <AppText tone="textSecondary">Chiedi quello che vuoi su questo: il coach vede anche il resto dei tuoi dati.</AppText>
+            <AppText tone="textSecondary">Chiedi quello che vuoi su questo: Gemini vede anche il resto dei tuoi dati.</AppText>
           ) : (
             <Messages messages={messages.map((m) => ({ ...m, about: undefined }))} sender={{ ...sender, pending: sender.pending ? { ...sender.pending, about: undefined } : null }} />
           )}

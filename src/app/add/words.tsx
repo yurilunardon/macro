@@ -3,7 +3,7 @@
  * coach reads them into foods of the app; the user unticks what was not there, fixes the grams
  * and adds them to the recipe or to the meal.
  */
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
@@ -30,7 +30,7 @@ import { readWords, type ReadItem } from '@/services/food-words';
 import { haptics } from '@/services/haptics';
 
 /** Past this the reading is given up: better to try again than to wait for nothing. */
-const READ_LIMIT_MS = 90_000;
+const READ_LIMIT_MS = 60_000;
 
 type State =
   | { phase: 'write' }
@@ -44,6 +44,7 @@ export default function WordsScreen() {
 }
 
 function Words() {
+  const router = useRouter();
   const db = useSQLiteContext();
   const theme = useTheme();
   const close = useCloseAddFlow();
@@ -56,16 +57,25 @@ function Words() {
 
   // Each reading has its number: one cancelled, or given up on, is not shown when it comes back late.
   const reading = useRef(0);
+  const controller = useRef<AbortController | null>(null);
   const read = (words: string) => {
     if (!words.trim()) return;
     const run = ++reading.current;
+    controller.current?.abort();
+    const abort = new AbortController();
+    controller.current = abort;
     setState({ phase: 'reading', status: null });
     // Why it takes long, when it does: a busy model, a limit, another model tried.
     const onStatus = (status: string) => {
       if (run === reading.current) setState((now) => (now.phase === 'reading' ? { phase: 'reading', status } : now));
     };
-    const late = new Promise<never>((_, reject) => setTimeout(() => reject(new CoachError('Gemini non ha risposto in tempo, riprova')), READ_LIMIT_MS));
-    Promise.race([readWords(db, kind, words, { onStatus }), late])
+    const late = new Promise<never>((_, reject) =>
+      setTimeout(() => {
+        abort.abort();
+        reject(new CoachError('Gemini non ha risposto in tempo, riprova'));
+      }, READ_LIMIT_MS),
+    );
+    Promise.race([readWords(db, kind, words, { onStatus, signal: abort.signal }), late])
       .then((result) => {
         if (run !== reading.current) return;
         haptics.success();
@@ -79,6 +89,7 @@ function Words() {
   };
   const cancel = () => {
     reading.current += 1;
+    controller.current?.abort();
     setState({ phase: 'write' });
   };
 
@@ -99,7 +110,7 @@ function Words() {
         <Stack.Screen options={{ title }} />
         <ActivityIndicator />
         <AppText tone="textSecondary" align="center">
-          {kind === 'recipe' ? 'Il coach sta leggendo la ricetta…' : 'Il coach sta componendo il pasto…'}
+          {kind === 'recipe' ? 'Gemini sta leggendo la ricetta…' : 'Gemini sta componendo il pasto…'}
         </AppText>
         <Waited status={state.status} />
         <Button title="Annulla" variant="plain" onPress={cancel} />
@@ -166,7 +177,7 @@ function Words() {
         </ListGroup>
         <SectionFooter>
           {kind === 'recipe'
-            ? 'In arancione quello che il coach ha dovuto indovinare. Tocca una riga per cambiare i grammi, il cerchio per toglierla. Se un alimento è sbagliato, toglilo e aggiungi quello giusto dalla ricetta.'
+            ? 'In arancione quello che Gemini ha dovuto indovinare. Tocca una riga per cambiare i grammi, il cerchio per toglierla. Se un alimento è sbagliato, toglilo e aggiungi quello giusto dalla ricetta.'
             : 'Le porzioni in arancione sono quelle tipiche. Tocca una riga per cambiare i grammi, il cerchio per toglierla.'}
         </SectionFooter>
         <View style={styles.actions}>
@@ -209,8 +220,8 @@ function Words() {
         {state.phase === 'error'
           ? `${state.message}.`
           : kind === 'recipe'
-            ? 'Così com’è: quantità a parole, «q.b.», ingredienti dimenticati. Il coach li traduce in grammi e li cerca tra gli alimenti dell’app.'
-            : 'Il coach lo scompone in alimenti con le porzioni tipiche; prima di aggiungerli li controlli.'}
+            ? 'Così com’è: quantità a parole, «q.b.», ingredienti dimenticati. Gemini li traduce in grammi e li cerca tra gli alimenti dell’app.'
+            : 'Gemini lo scompone in alimenti con le porzioni tipiche; prima di aggiungerli li controlli.'}
       </SectionFooter>
       <View style={styles.actions}>
         <Button
@@ -219,6 +230,7 @@ function Words() {
           onPress={() => read(text)}
           disabled={!text.trim()}
         />
+        {state.phase === 'error' ? <Button title="Cosa è successo" variant="plain" onPress={() => router.push('/settings/gemini')} /> : null}
       </View>
     </ScreenScroll>
   );

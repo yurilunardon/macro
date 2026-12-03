@@ -91,7 +91,7 @@ export default function SupplementDaySheet() {
       <View style={[styles.sheet, { backgroundColor: theme.card, paddingBottom: insets.bottom + Spacing.sm }]}>
         <View style={styles.title}>
           <Icon name="sparkles" size={18} tone="accent" />
-          <AppText variant="title2">La proposta del coach</AppText>
+          <AppText variant="title2">La proposta di Gemini</AppText>
         </View>
         <ScrollView style={styles.flex} contentContainerStyle={styles.moves}>
           {stage.moves.length === 0 ? (
@@ -187,23 +187,23 @@ export default function SupplementDaySheet() {
       <AppText variant="footnote" tone="textSecondary">
         {plan.ready && doses.length === 0
           ? `Nessun integratore da prendere ${when}.`
-          : `Il coach sa già ${activities.length > 0 ? `cosa fai ${when} (${activities.join(', ')})` : `che ${when} è riposo`} e quali integratori prendi, con le dosi. Bastano orari e cosa c’è nel piatto, a grandi linee.`}
+          : `Gemini sa già ${activities.length > 0 ? `cosa fai ${when} (${activities.join(', ')})` : `che ${when} è riposo`} e quali integratori prendi, con le dosi. Bastano orari e cosa c’è nel piatto, a grandi linee.`}
       </AppText>
       {stage.kind === 'failed' ? (
         <AppText variant="footnote" tone="danger">
-          {`Il coach non ha risposto: ${stage.text.charAt(0).toLowerCase()}${stage.text.slice(1)}.`}
+          {`Gemini non ha risposto: ${stage.text.charAt(0).toLowerCase()}${stage.text.slice(1)}.`}
         </AppText>
       ) : null}
       {busy ? (
         <View style={styles.busy}>
           <ActivityIndicator />
           <AppText variant="subhead" tone="textSecondary">
-            Il coach sta sistemando gli integratori…
+            Gemini sta sistemando gli integratori…
           </AppText>
         </View>
       ) : (
         <Button
-          title={stage.kind === 'failed' ? 'Riprova' : 'Chiedi al coach'}
+          title={stage.kind === 'failed' ? 'Riprova' : 'Chiedi a Gemini'}
           icon={<Icon name="sparkles" size={17} color={theme.onAccent} />}
           disabled={meals.trim().length < 3 || doses.length === 0 || !plan.ready}
           onPress={ask}

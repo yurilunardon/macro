@@ -62,7 +62,7 @@ export default function SessionScreen() {
       <Stack.Toolbar placement="right">
         {/* The coach only from here, when asked: nothing of it on the page. */}
         {hasKey ? (
-          <Stack.Toolbar.Menu icon="sparkles" accessibilityLabel="Coach">
+          <Stack.Toolbar.Menu icon="sparkles" accessibilityLabel="Gemini">
             <Stack.Toolbar.MenuAction
               icon="sparkles"
               onPress={() =>
@@ -75,7 +75,7 @@ export default function SessionScreen() {
               Analizza l’allenamento
             </Stack.Toolbar.MenuAction>
             <Stack.Toolbar.MenuAction icon="bubble.left" onPress={() => openCoach(router, { about: 'Questo allenamento', workout: workout.id })}>
-              Chiedi al coach
+              Chiedi a Gemini
             </Stack.Toolbar.MenuAction>
           </Stack.Toolbar.Menu>
         ) : null}

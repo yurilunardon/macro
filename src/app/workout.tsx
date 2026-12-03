@@ -1739,7 +1739,7 @@ function RestButton({
       }}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}>
-      <Animated.View style={[styles.restButton, { backgroundColor: prominent ? theme.accent : theme.fill }, style]}>
+      <Animated.View style={[styles.restButton, prominent && styles.restProminent, { backgroundColor: prominent ? theme.accent : theme.fill }, style]}>
         <AppText variant="headline" numeric style={{ color: prominent ? theme.onAccent : theme.text }}>
           {label}
         </AppText>
@@ -1844,7 +1844,8 @@ const styles = StyleSheet.create({
   bump: { position: 'absolute', right: 0, top: -2 },
   restBar: {
     paddingLeft: Spacing.md,
-    paddingRight: 6,
+    // As far from the right edge as from the top and bottom: the buttons sit concentric in the capsule.
+    paddingRight: 10,
     paddingVertical: 6,
     borderRadius: 32,
     borderCurve: 'continuous',
@@ -1853,6 +1854,7 @@ const styles = StyleSheet.create({
   restSolid: { borderWidth: StyleSheet.hairlineWidth, boxShadow: '0 10px 30px rgba(0, 0, 0, 0.22)' },
   restTop: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 52 },
   restText: { flex: 1, minWidth: 0, marginLeft: 6 },
+  restProminent: { paddingHorizontal: 16, marginLeft: 2 },
   restTime: { fontSize: 22, lineHeight: 26, fontWeight: '700', fontVariant: ['tabular-nums'] },
   restButton: {
     minWidth: 46,

@@ -525,7 +525,7 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
                         {
                           actions: [
                             {
-                              label: 'Chiedi al coach',
+                              label: 'Chiedi a Gemini',
                               icon: 'sparkles',
                               onPress: () =>
                                 openCoach(router, {

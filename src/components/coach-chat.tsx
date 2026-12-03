@@ -208,12 +208,12 @@ export function InputBar({ sender, autoFocus = false, onSent }: { sender: CoachS
       <TextInput
         value={draft}
         onChangeText={setDraft}
-        placeholder="Scrivi al coach"
+        placeholder="Scrivi a Gemini"
         placeholderTextColor={theme.textTertiary}
         multiline
         autoFocus={autoFocus}
         style={[styles.input, { backgroundColor: theme.card, color: theme.text }]}
-        accessibilityLabel="Messaggio al coach"
+        accessibilityLabel="Messaggio a Gemini"
       />
       <Pressable
         onPress={() => void submit()}
@@ -251,7 +251,7 @@ export function KeyForm() {
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" contentContainerStyle={styles.form}>
-      <AppText variant="title2">Il tuo coach</AppText>
+      <AppText variant="title2">Gemini</AppText>
       <AppText tone="textSecondary">
         Risponde con Gemini di Google, sapendo cosa mangi, come ti alleni, il peso e gli integratori, e tiene a mente quello che gli racconti di te.
       </AppText>

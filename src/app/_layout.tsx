@@ -92,7 +92,7 @@ export default function RootLayout() {
                   headerBlurEffect: undefined,
                   headerStyle: { backgroundColor: theme.background },
                   presentation: 'modal',
-                  title: 'Coach',
+                  title: 'Gemini',
                 }}
               />
               <Stack.Screen

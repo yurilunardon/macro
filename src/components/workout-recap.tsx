@@ -128,9 +128,12 @@ export function WorkoutRecap({ workout, records, previous = null, arriving = fal
     <View style={styles.recap}>
       {/* The workout's main card (round 26, rule 1): lit from its corner by its day's colour. */}
       {workout.icon ? (
-        <GlowCard color={activityColors[dayColor(workout.icon)]} style={styles.heroCard}>
-          {top}
-        </GlowCard>
+        // Arriving, the card itself waits for the tick to be gone: only then does its colour show.
+        <Animated.View entering={arriving ? FadeIn.delay(RECAP_AFTER_MS).duration(280) : undefined}>
+          <GlowCard color={activityColors[dayColor(workout.icon)]} style={styles.heroCard}>
+            {top}
+          </GlowCard>
+        </Animated.View>
       ) : (
         top
       )}

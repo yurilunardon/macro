@@ -219,7 +219,7 @@ export default function DayScreen() {
                         context: `Esercizio della scheda, giorno ${day.name}: ${planned.sets} serie da ${planned.repMin}–${planned.repMax}`,
                       })
                     }>
-                    Chiedi al coach
+                    Chiedi a Gemini
                   </Link.MenuAction>
                   <Link.MenuAction icon="trash" destructive onPress={() => removeExercise(planned)}>
                     Elimina
