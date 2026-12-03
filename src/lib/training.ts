@@ -279,6 +279,23 @@ export function exerciseChange(sets: readonly LoggedSet[], previous: readonly Lo
   return { trend: count > 0 ? 'up' : 'down', label: `${signed(count)} ${kind === 'time' ? 's' : 'rip'}`, was };
 }
 
+/**
+ * One set against the same set of last time (round 27 C): heavier is better, then more reps (or
+ * seconds) at the same weight. Null when there is nothing to compare.
+ */
+export function setTrend(
+  now: Pick<LoggedSet, 'weight' | 'reps' | 'seconds'>,
+  before: Pick<LoggedSet, 'weight' | 'reps' | 'seconds'> | undefined,
+  kind: ExerciseKind,
+): 'up' | 'same' | 'down' | null {
+  if (!before) return null;
+  const sign = (value: number) => (value > 0 ? 'up' : value < 0 ? 'down' : 'same');
+  if (kind === 'time') return now.seconds === null || before.seconds === null ? null : sign(now.seconds - before.seconds);
+  const load = (now.weight ?? 0) - (before.weight ?? 0);
+  if (load !== 0) return sign(load);
+  return now.reps === null || before.reps === null ? null : sign(now.reps - before.reps);
+}
+
 /** What a workout's numbers were, to compare it with another. */
 export type WorkoutNumbers = { seconds: number; sets: number; lifted: number };
 

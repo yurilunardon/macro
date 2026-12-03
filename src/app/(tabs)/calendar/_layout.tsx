@@ -11,6 +11,7 @@ export default function CalendarLayout() {
       {/* The day draws its own title, with how much of it is done beside it. */}
       <Stack.Screen name="index" options={{ title: '' }} />
       <Stack.Screen name="plan" options={{ title: 'Il piano' }} />
+      <Stack.Screen name="plan-day" options={{ title: '' }} />
       <Stack.Screen name="activity-week" options={{ title: '' }} />
       <Stack.Screen name="work" options={{ title: 'Lavoro' }} />
       <Stack.Screen name="feed" options={{ title: 'Partite' }} />

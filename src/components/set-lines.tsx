@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { ExerciseKind } from '@/lib/exercises';
-import { setRows, summarizeSets, type LoggedSet } from '@/lib/training';
+import { formatSetShort, setRows, setTrend, summarizeSets, type LoggedSet } from '@/lib/training';
 
 import { AppText } from './app-text';
 import { Icon } from './icon';
@@ -34,17 +34,25 @@ export function SetTable({
   kind,
   range,
   record = null,
+  previous = null,
 }: {
   sets: Sets;
   kind: ExerciseKind;
   range: { min: number; max: number } | null;
   /** The index in `sets` of the set that made the record. */
   record?: number | null;
+  /** Last time's sets: each work set gets its own beside it, in grey, with ↑ = ↓ (round 27 C). */
+  previous?: readonly LoggedSet[] | null;
 }) {
   const theme = useTheme();
   const rows = setRows(sets, kind, range);
   const anyLoad = rows.some((row) => row.load !== null);
-  const banded = range !== null && rows.some((row) => row.ranged !== null);
+  const before = (previous ?? []).filter((set) => set.done && set.type !== 'warmup');
+  const compared = before.length > 0;
+  // Without last time to show, the plan's range as a band.
+  const banded = !compared && range !== null && rows.some((row) => row.ranged !== null);
+  // Each set's place among the work sets, to find its twin of last time.
+  const workIndexes = rows.map((_, index) => rows.slice(0, index).filter((row) => !row.warmUp).length);
   const head = (text: string, style?: object) => (
     <AppText variant="caption" weight="600" tone="textTertiary" style={style}>
       {text}
@@ -57,6 +65,7 @@ export function SetTable({
         {kind === 'time' ? head('TEMPO', styles.value) : anyLoad ? head('KG', styles.value) : null}
         {kind === 'time' ? null : head('RIP', styles.value)}
         <View style={styles.note}>
+          {compared ? head('L’ALTRA VOLTA') : null}
           {banded && range ? (
             // The range's ends over the band.
             <View style={[styles.band, styles.bandScale]}>
@@ -73,6 +82,7 @@ export function SetTable({
       {rows.map((row, index) => {
         const tone = row.warmUp ? 'textSecondary' : 'text';
         const isRecord = record === index;
+        const was = compared && !row.warmUp ? before[workIndexes[index]] : undefined;
         return (
           <View key={index} style={[styles.row, styles.line, { borderTopColor: theme.separator }]}>
             <View style={styles.set}>
@@ -101,7 +111,9 @@ export function SetTable({
               </AppText>
             )}
             <View style={styles.note}>
-              {row.ranged !== null && range ? (
+              {compared ? (
+                row.warmUp ? null : <WasSet now={sets[index]} was={was} kind={kind} />
+              ) : row.ranged !== null && range ? (
                 <RangeBand value={row.ranged} range={range} unit={kind === 'time' ? 's' : 'ripetizioni'} />
               ) : row.warmUp ? (
                 <AppText variant="footnote" numberOfLines={1} style={{ color: theme.textTertiary }}>
@@ -112,6 +124,41 @@ export function SetTable({
           </View>
         );
       })}
+    </View>
+  );
+}
+
+const TRENDS = {
+  up: { icon: 'arrow.up', tone: 'accent', words: 'meglio' },
+  same: { icon: 'equal', tone: 'textSecondary', words: 'uguale' },
+  down: { icon: 'arrow.down', tone: 'warning', words: 'meno' },
+} as const;
+
+/** The same set of last time, in grey, and a small symbol for how this one compares. */
+function WasSet({ now, was, kind }: { now: Sets[number]; was: LoggedSet | undefined; kind: ExerciseKind }) {
+  const theme = useTheme();
+  if (!was) {
+    return (
+      <AppText variant="subhead" tone="textTertiary">
+        nuova
+      </AppText>
+    );
+  }
+  const trend = setTrend(now, was, kind);
+  const look = trend ? TRENDS[trend] : null;
+  const text = formatSetShort(was, kind).replace('×', ' × ');
+  return (
+    <View style={styles.was} accessible accessibilityLabel={`L’altra volta ${text}${look ? `, ${look.words}` : ''}`}>
+      <AppText variant="subhead" weight="600" numeric tone="textTertiary">
+        {text}
+      </AppText>
+      {look ? (
+        <View style={[styles.wasCircle, { backgroundColor: `${theme[look.tone]}26` }]}>
+          <Icon name={look.icon} size={10} weight="bold" tone={look.tone} />
+        </View>
+      ) : (
+        <View style={styles.wasCircle} />
+      )}
     </View>
   );
 }
@@ -154,5 +201,7 @@ const styles = StyleSheet.create({
   bandScale: { height: 16 },
   bandEnd: { position: 'absolute', top: 0, width: 24, textAlign: 'center' },
   bandTrack: { position: 'absolute', top: (DOT - 4) / 2, left: 0, right: 0, height: 4, borderRadius: 2 },
+  was: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  wasCircle: { width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   bandDot: { position: 'absolute', top: 0, width: DOT, height: DOT, borderRadius: DOT / 2 },
 });

@@ -409,11 +409,12 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
               />
               <View style={styles.budgetSide}>
                 <View>
-                  <AppText numeric numberOfLines={1} style={[styles.leftNumber, { color: eatenColor }]}>
+                  {/* Nothing eaten yet: the whole day ahead, in plain white, not the ring's alarm red. */}
+                  <AppText numeric numberOfLines={1} style={[styles.leftNumber, { color: shownTotals.kcal < 1 ? theme.text : eatenColor }]}>
                     <CountedKcal value={Math.abs(targets.kcal - shownTotals.kcal)} ms={slowMs} />
                   </AppText>
                   <AppText variant="footnote" tone="textSecondary">
-                    {shownTotals.kcal > targets.kcal ? 'kcal in più' : 'kcal rimaste'}
+                    {shownTotals.kcal < 1 ? 'kcal da mangiare' : shownTotals.kcal > targets.kcal ? 'kcal in più' : 'kcal rimaste'}
                   </AppText>
                 </View>
                 <Pressable

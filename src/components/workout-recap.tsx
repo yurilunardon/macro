@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { Easing, FadeIn, FadeInDown, FadeOut, useAnimatedReaction, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { StyleSheet, View } from 'react-native';
+import Animated, { Easing, FadeIn, FadeInDown, useAnimatedReaction, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-
-import type { SFSymbol } from 'expo-symbols';
 
 import { Radius, Spacing } from '@/constants/theme';
 import type { getRecords, Workout, WorkoutExercise } from '@/db/workouts';
@@ -14,9 +12,7 @@ import { formatLongDate } from '@/lib/dates';
 import { isWarmUp } from '@/lib/exercises';
 import { clockOf } from '@/lib/plan';
 import { countLabel } from '@/lib/format';
-import { compareWorkouts, estimateOneRepMax, exerciseChange, formatSetShort, formatSeconds, formatWorkoutLength, formatWorkoutLengthShort, isWorkSet, dayColor, setTimes, tonnage, type ExerciseChange, type WorkoutNumbers } from '@/lib/training';
-
-import { haptics } from '@/services/haptics';
+import { compareWorkouts, estimateOneRepMax, formatSeconds, formatWorkoutLength, formatWorkoutLengthShort, isWorkSet, dayColor, setTimes, tonnage, type WorkoutNumbers } from '@/lib/training';
 
 import { AppText } from './app-text';
 import { DayBadge } from './day-badge';
@@ -156,13 +152,11 @@ export function WorkoutRecap({ workout, records, previous = null, arriving = fal
               </Animated.View>
             );
           }
-          const work = exercise.sets.filter(isWorkSet);
           return (
             <Animated.View key={exercise.id} entering={arriving ? rowIn(index + 2) : undefined}>
               <ExerciseCard
                 name={names(exercise.exercise).title}
                 exercise={exercise}
-                change={work.length > 0 ? exerciseChange(work, exercise.previous, exercise.exercise.kind) : null}
                 record={recordOf(exercise)}
                 withWas={!arriving}
               />
@@ -197,13 +191,11 @@ function sinceLastTime(duration: string): string {
 function ExerciseCard({
   name,
   exercise,
-  change,
   record,
   withWas,
 }: {
   name: string;
   exercise: WorkoutExercise;
-  change: ExerciseChange | null;
   record: boolean;
   withWas: boolean;
 }) {
@@ -236,7 +228,7 @@ function ExerciseCard({
       }
     });
   }
-  const plan = [countLabel(work.length, 'serie', 'serie'), range ? `${range.min}–${range.max} ${kind === 'time' ? 's' : 'rip'}` : null, withWas && change?.was ? `era ${change.was}` : null]
+  const plan = [countLabel(work.length, 'serie', 'serie'), range ? `${range.min}–${range.max} ${kind === 'time' ? 's' : 'rip'}` : null]
     .filter(Boolean)
     .join(' · ');
   return (
@@ -250,17 +242,18 @@ function ExerciseCard({
             {plan}
           </AppText>
         </View>
-        {change ? <Change change={change} record={record} same={change.trend === 'same' ? topSetText(work, kind) : null} /> : null}
+        {record ? (
+          <View style={styles.record}>
+            <Icon name="trophy.fill" size={13} color={theme.ringCloser} />
+            <AppText variant="footnote" weight="700" style={{ color: theme.ringCloser }}>
+              Record
+            </AppText>
+          </View>
+        ) : null}
       </View>
-      <SetTable sets={done} kind={kind} range={range} record={best} />
+      <SetTable sets={done} kind={kind} range={range} record={best} previous={withWas ? exercise.previous : null} />
     </View>
   );
-}
-
-/** The best set as "80 × 10": the heaviest, then the most reps. */
-function topSetText(sets: readonly WorkoutExercise['sets'][number][], kind: WorkoutExercise['exercise']['kind']): string | null {
-  const best = [...sets].sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0) || (b.reps ?? b.seconds ?? 0) - (a.reps ?? a.seconds ?? 0))[0];
-  return best ? formatSetShort(best, kind) : null;
 }
 
 /** A number growing from nothing to its value, slowing down as it gets there. */
@@ -284,71 +277,6 @@ function CountUp({ to, format, delay }: { to: number; format: (value: number) =>
   );
 }
 
-/**
- * How the exercise went against last time (round 26, option B): a symbol in a circle with its
- * number beside it, ↑ better, = the same, ↓ worse, the cup for a record. A tap says it in words, in
- * a small bubble that goes away by itself.
- */
-function Change({ change, record, same }: { change: ExerciseChange; record: boolean; same: string | null }) {
-  const theme = useTheme();
-  const [said, setSaid] = useState(false);
-  useEffect(() => {
-    if (!said) return;
-    const timer = setTimeout(() => setSaid(false), 3200);
-    return () => clearTimeout(timer);
-  }, [said]);
-  const look: { icon: SFSymbol; color: string } =
-    change.trend === 'new'
-      ? { icon: 'sparkles', color: theme.textSecondary }
-      : record
-        ? { icon: 'trophy.fill', color: theme.ringCloser }
-        : change.trend === 'up'
-          ? { icon: 'arrow.up', color: theme.accent }
-          : change.trend === 'down'
-            ? { icon: 'arrow.down', color: theme.warning }
-            : { icon: 'equal', color: theme.textSecondary };
-  const number = change.trend === 'up' || change.trend === 'down' ? change.label : change.trend === 'same' ? same : null;
-  const words =
-    change.trend === 'new'
-      ? 'Prima volta con questo esercizio'
-      : record
-        ? `Record${change.trend === 'up' ? `: ${change.label} sull’altra volta` : ''}`
-        : change.trend === 'up'
-          ? `Meglio dell’altra volta: ${change.label}`
-          : change.trend === 'down'
-            ? `Peggio dell’altra volta: ${change.label}`
-            : `Come l’altra volta${same ? `: ${same}` : ''}`;
-  return (
-    <View style={styles.changeSlot}>
-      <Pressable
-        onPress={() => {
-          haptics.selection();
-          setSaid(!said);
-        }}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel={words}
-        style={({ pressed }) => [styles.change, pressed && styles.pressed]}>
-        <View style={[styles.changeCircle, { backgroundColor: `${look.color}26` }]}>
-          <Icon name={look.icon} size={12} weight="bold" color={look.color} />
-        </View>
-        {number ? (
-          <AppText variant="footnote" weight="700" numeric style={{ color: look.color }}>
-            {number}
-          </AppText>
-        ) : null}
-      </Pressable>
-      {said ? (
-        <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(140)} style={[styles.bubble, { backgroundColor: theme.cardPressed }]} pointerEvents="none">
-          <AppText variant="footnote" numberOfLines={2}>
-            {words}
-          </AppText>
-        </Animated.View>
-      ) : null}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   recap: { gap: Spacing.lg },
@@ -362,11 +290,7 @@ const styles = StyleSheet.create({
   number: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 52, paddingVertical: Spacing.sm },
   warmUp: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 48 },
   exercise: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.md, paddingBottom: Spacing.xs, borderRadius: Radius.lg, borderCurve: 'continuous' },
-  changeSlot: { zIndex: 2, alignItems: 'flex-end' },
-  change: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  changeCircle: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  pressed: { opacity: 0.6 },
-  bubble: { position: 'absolute', top: 30, right: 0, width: 220, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 10, borderCurve: 'continuous' },
+  record: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   // Set apart from the app's own words: the book's voice, with the opening quote hanging on its left.
   note: { paddingLeft: 28 },
   noteMark: { position: 'absolute', left: 0, top: -6, fontFamily: 'ui-serif', fontSize: 48, lineHeight: 56 },

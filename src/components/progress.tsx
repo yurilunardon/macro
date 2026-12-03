@@ -187,6 +187,7 @@ function RingArc({
   color,
   tones,
   track,
+  start,
   slowMs,
 }: {
   size: number;
@@ -197,6 +198,8 @@ function RingArc({
   tones?: readonly string[];
   /** The ring under it, when it has its own. */
   track?: string;
+  /** A dot where the ring starts, so an empty one looks ready to fill rather than off. */
+  start?: string;
   slowMs?: number;
 }) {
   const circumference = 2 * Math.PI * radius;
@@ -221,6 +224,8 @@ function RingArc({
   return (
     <>
       {track ? <Circle cx={size / 2} cy={size / 2} r={radius} stroke={track} strokeWidth={stroke} fill="none" /> : null}
+      {/* Under the arc: once it fills, its round end covers the dot. */}
+      {start ? <Circle cx={size / 2} cy={size / 2 - radius} r={stroke / 2 - 1} fill={start} /> : null}
       <AnimatedCircle
         cx={size / 2}
         cy={size / 2}
@@ -260,11 +265,13 @@ export function DayRings({
   const tones = RING_TONES.map((tone) => theme[tone]);
   let radius = (size - outer) / 2;
   const rings = [
-    <RingArc key="kcal" size={size} radius={radius} stroke={outer} value={ratio(eaten, target)} color={tones[0]} tones={tones} track={theme.track} slowMs={slowMs} />,
+    // Round 27 C: each ring's track in its own colour, faint, with a dot where it starts. The
+    // calories' track is the food green: their status colours come with the first food.
+    <RingArc key="kcal" size={size} radius={radius} stroke={outer} value={ratio(eaten, target)} color={tones[0]} tones={tones} track={`${theme.accent}30`} start={theme.accent} slowMs={slowMs} />,
   ];
   radius -= outer / 2 + gap + inner / 2;
   macros.forEach((m, i) => {
-    rings.push(<RingArc key={i} size={size} radius={radius} stroke={inner} value={ratio(m.value, m.target)} color={m.color} track={`${m.color}33`} slowMs={slowMs} />);
+    rings.push(<RingArc key={i} size={size} radius={radius} stroke={inner} value={ratio(m.value, m.target)} color={m.color} track={`${m.color}40`} start={m.color} slowMs={slowMs} />);
     radius -= inner + gap;
   });
   return (

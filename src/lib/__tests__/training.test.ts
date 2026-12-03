@@ -11,6 +11,7 @@ import {
   compareWorkouts,
   setTimes,
   exerciseChange,
+  setTrend,
   estimateOneRepMax,
   formatDuration,
   formatLifted,
@@ -381,5 +382,17 @@ describe('exerciseChange', () => {
     const warmup = { ...set(100, 1), type: 'warmup' as const };
     const notDone = { ...set(100, 1), done: false };
     expect(exerciseChange([set(70, 8)], [warmup, notDone, set(70, 8)], 'weight').trend).toBe('same');
+  });
+});
+
+describe('setTrend', () => {
+  it('weighs the load first, then the reps', () => {
+    expect(setTrend({ weight: 30, reps: 9, seconds: null }, { weight: 27.5, reps: 10, seconds: null }, 'weight')).toBe('up');
+    expect(setTrend({ weight: 14, reps: 8, seconds: null }, { weight: 14, reps: 11, seconds: null }, 'weight')).toBe('down');
+    expect(setTrend({ weight: 80, reps: 10, seconds: null }, { weight: 80, reps: 10, seconds: null }, 'weight')).toBe('same');
+  });
+  it('compares seconds for timed sets and gives up without a set to compare', () => {
+    expect(setTrend({ weight: null, reps: null, seconds: 60 }, { weight: null, reps: null, seconds: 45 }, 'time')).toBe('up');
+    expect(setTrend({ weight: 80, reps: 10, seconds: null }, undefined, 'weight')).toBeNull();
   });
 });
