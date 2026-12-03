@@ -30,7 +30,7 @@ import { readWords, type ReadItem } from '@/services/food-words';
 import { haptics } from '@/services/haptics';
 
 /** Past this the reading is given up: better to try again than to wait for nothing. */
-const READ_LIMIT_MS = 60_000;
+const READ_LIMIT_MS = 90_000;
 
 type State =
   | { phase: 'write' }

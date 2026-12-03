@@ -252,14 +252,11 @@ export function pickModels(models: readonly ListedModel[]): string[] {
   const found = models
     .filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
     .map((m) => m.name.replace(/^models\//, ''))
-    .map((id) => ({ id, match: /^gemini-(\d+(?:\.\d+)?)-flash(-preview[\w-]*)?$/.exec(id) }))
+    .map((id) => ({ id, match: /^gemini-(\d+(?:\.\d+)?)-flash(-lite)?(-preview[\w-]*)?$/.exec(id) }))
     .filter((m): m is { id: string; match: RegExpExecArray } => m.match !== null);
-  return found
-    .sort((a, b) => {
-      const preview = Number(Boolean(a.match[2])) - Number(Boolean(b.match[2]));
-      return preview !== 0 ? preview : Number(b.match[1]) - Number(a.match[1]);
-    })
-    .map((m) => m.id);
+  // Stable Flash newest first, then the Lite ones (lighter, rarely overloaded), previews last.
+  const rank = (m: RegExpExecArray) => (m[3] ? 2 : m[2] ? 1 : 0);
+  return found.sort((a, b) => rank(a.match) - rank(b.match) || Number(b.match[1]) - Number(a.match[1])).map((m) => m.id);
 }
 
 type GenerateResponse = {

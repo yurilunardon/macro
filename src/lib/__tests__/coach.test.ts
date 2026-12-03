@@ -17,7 +17,7 @@ describe('newNotes', () => {
 });
 
 describe('pickModels', () => {
-  it('puts the newest stable Flash first, previews last, no Lite', () => {
+  it('puts the newest stable Flash first, then Lite, previews last', () => {
     const g = ['generateContent'];
     expect(
       pickModels([
@@ -28,7 +28,7 @@ describe('pickModels', () => {
         { name: 'models/gemini-3.8-pro', supportedGenerationMethods: g },
         { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] },
       ]),
-    ).toEqual(['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-4-flash-preview']);
+    ).toEqual(['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-3.8-flash-lite', 'gemini-4-flash-preview']);
   });
 });
 

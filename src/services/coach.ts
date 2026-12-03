@@ -61,6 +61,8 @@ const TIMEOUT_MS = 150_000;
  * question "loading" for minutes, and everything queued behind it.
  */
 const SILENCE_MS = 40_000;
+/** For reading data, which thinks little: past this with nothing, another model is tried. */
+const QUICK_SILENCE_MS = 20_000;
 
 type RequestInit = {
   method?: string;
@@ -70,6 +72,7 @@ type RequestInit = {
   signal?: AbortSignal;
   /** What the request is, for the log: never the key. */
   label: string;
+  silenceMs?: number;
 };
 
 type Response = { status: number; body: string; timedOut: boolean; cancelled: boolean };
@@ -106,10 +109,11 @@ function request(url: string, init: RequestInit): Promise<Response> {
       xhr.abort();
       finish({ status: 0, body: '', timedOut: false, cancelled: true }, 'annullata');
     };
+    const silence = init.silenceMs ?? SILENCE_MS;
     const watch = setInterval(() => {
-      if (Date.now() - last < SILENCE_MS) return;
+      if (Date.now() - last < silence) return;
       xhr.abort();
-      finish({ status: 0, body: '', timedOut: true, cancelled: false }, first === null ? `nessuna risposta in ${SILENCE_MS / 1000} s` : `ferma da ${SILENCE_MS / 1000} s`);
+      finish({ status: 0, body: '', timedOut: true, cancelled: false }, first === null ? `nessuna risposta in ${silence / 1000} s` : `ferma da ${silence / 1000} s`);
     }, 1000);
     if (init.signal?.aborted) return cancel();
     init.signal?.addEventListener('abort', cancel);
@@ -229,11 +233,12 @@ export type CoachProgress = {
 async function call(path: string, key: string, init: RequestInit, progress?: CoachProgress): Promise<unknown> {
   const url = `${API}/${path}${path.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}`;
   let response = await request(url, init);
-  // A dropped connection, a busy model or a short limit: once more, after a pause, before giving up.
+  // A dropped connection or a short limit: once more, after a pause. A busy model (503) is not
+  // asked again: it answered at once and then kept silent, so the next model is tried instead.
   const delay = response.status === 429 ? retryDelay(response.body) : null;
-  if ((response.status === 0 && !response.timedOut && !response.cancelled) || response.status === 503 || (delay !== null && delay <= 20)) {
+  if ((response.status === 0 && !response.timedOut && !response.cancelled) || (delay !== null && delay <= 20)) {
     const pause = delay !== null ? Math.round(delay + 0.5) : 2;
-    progress?.onStatus?.(response.status === 429 ? `Limite del piano gratuito: riprovo tra ${pause} s` : response.status === 503 ? `Gemini è occupato: riprovo tra ${pause} s` : 'Connessione persa: riprovo');
+    progress?.onStatus?.(response.status === 429 ? `Limite del piano gratuito: riprovo tra ${pause} s` : 'Connessione persa: riprovo');
     await wait(delay !== null ? delay * 1000 + 500 : 1500);
     response = await request(url, init);
   }
@@ -314,6 +319,10 @@ export function askCoach(
 /** Questions waiting behind the one being answered. */
 let queued = 0;
 
+/** Models that answered "overloaded" or kept silent, until when they are tried last. */
+const busyUntil = new Map<string, number>();
+const BUSY_MS = 15 * 60 * 1000;
+
 /** The setting each model took last, so a refused one is not tried at every question. */
 const thinkingTaken = new Map<string, number>();
 
@@ -326,11 +335,16 @@ async function ask(
   const key = state.key;
   if (!key) throw new CoachError('Manca la chiave di Gemini');
   const list = await models(key);
-  const order = state.model && list.includes(state.model) ? [state.model, ...list.filter((m) => m !== state.model)] : list;
+  const preferred = state.model && list.includes(state.model) ? [state.model, ...list.filter((m) => m !== state.model)] : list;
+  // A model found overloaded a little while ago goes last.
+  const now = Date.now();
+  const order = [...preferred.filter((m) => (busyUntil.get(m) ?? 0) <= now), ...preferred.filter((m) => (busyUntil.get(m) ?? 0) > now)];
   const quick = options.quick === true;
   let last: unknown = null;
-  for (const [n, model] of order.slice(0, 3).entries()) {
-    if (n > 0) options.onStatus?.(`Provo con ${model}`);
+  let previous: string | null = null;
+  for (const model of order.slice(0, 4)) {
+    if (previous) options.onStatus?.(`${previous} è sovraccarico: provo con ${model}`);
+    previous = model;
     try {
       // Streamed: the answer shows as it is written, and the connection is never silent for long.
       const generate = (thinking: object | null) =>
@@ -348,6 +362,7 @@ async function ask(
               },
             }),
             signal: options.signal,
+            silenceMs: quick ? QUICK_SILENCE_MS : SILENCE_MS,
             label: `${model}${thinking ? ` · ${Object.values(thinking)[0]}` : ''}${schema ? ' · dati' : ''}`,
             onProgress: (body) => {
               if (!options.onText) return;
@@ -381,9 +396,11 @@ async function ask(
       return text;
     } catch (e) {
       last = e;
-      const status = (e as { status?: number }).status;
-      // A limit, a missing or busy model, an empty answer: the next Flash may do.
-      if (status !== 429 && status !== 404 && !(status && status >= 500)) throw e;
+      const { status, timedOut } = e as { status?: number; timedOut?: boolean };
+      // A limit, a missing or busy model, a silent one, an empty answer: the next Flash may do.
+      const silent = status === 0 && timedOut === true;
+      if (status !== 429 && status !== 404 && !(status && status >= 500) && !silent) throw e;
+      if (status === 503 || silent) busyUntil.set(model, Date.now() + BUSY_MS);
     }
   }
   throw last instanceof Error ? last : new CoachError('Gemini non risponde');
