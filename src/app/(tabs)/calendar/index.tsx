@@ -107,9 +107,6 @@ export default function CalendarScreen() {
             onPress={() => router.push({ pathname: '/calendar/report', params: { period: 'month', anchor: `${date.slice(0, 7)}-01` } })}>
             Report
           </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon="figure.volleyball" onPress={() => router.push('/calendar/activity-types')}>
-            Tipi di attività
-          </Stack.Toolbar.MenuAction>
           <Stack.Toolbar.MenuAction icon="gearshape" onPress={() => router.push('/settings')}>
             Impostazioni
           </Stack.Toolbar.MenuAction>
