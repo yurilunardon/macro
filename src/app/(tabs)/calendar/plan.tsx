@@ -77,7 +77,7 @@ export default function PlanScreen() {
     <ScreenScroll>
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Menu icon="plus" accessibilityLabel="Aggiungi">
-          <Stack.Toolbar.MenuAction icon="figure.run" onPress={() => router.push('/activity-type')}>
+          <Stack.Toolbar.MenuAction icon="figure.run" onPress={() => router.push('/activity')}>
             Attività
           </Stack.Toolbar.MenuAction>
           <Stack.Toolbar.MenuAction icon="pills.fill" onPress={() => router.push('/supplement')}>
@@ -172,7 +172,7 @@ export default function PlanScreen() {
           detail={work ? (work.enabled ? `${workDays(work.weekdays)} ${work.from}–${work.to}` : 'Spento') : ''}
           onPress={() => router.push('/calendar/work')}
         />
-        <Tile symbol="bell.fill" color={colors.red} title="Promemoria" detail="Notifiche" onPress={() => router.push('/settings/reminders')} />
+        <Tile symbol="bell.fill" color={colors.red} title="Promemoria" detail="Notifiche" onPress={() => router.push('/calendar/reminders')} />
       </View>
 
       <SectionTitle>Attività</SectionTitle>

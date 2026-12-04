@@ -1,7 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { ActivityBadge } from '@/components/activity-badge';
 import { AppText } from '@/components/app-text';
@@ -10,7 +10,7 @@ import { ListGroup, SectionFooter, SectionTitle } from '@/components/card';
 import { FieldRow } from '@/components/form';
 import { Icon } from '@/components/icon';
 import { StepButton } from '@/components/stepper';
-import { Radius, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { addActivityType, deleteActivityType, getActivityTypes, updateActivityType } from '@/db/calendar';
 import { useLiveQuery } from '@/db/live';
 import { useActivityColors } from '@/hooks/use-activity-colors';
@@ -19,6 +19,9 @@ import { useToday } from '@/hooks/use-today';
 import { ACTIVITY_COLORS, ACTIVITY_SYMBOLS, COLOR_NAMES, formatMinutes, GYM_REF, type ActivityType } from '@/lib/calendar';
 import { haptics } from '@/services/haptics';
 import { deleteWithUndo } from '@/services/undo';
+
+const PER_ROW = 5;
+const GAP = 10;
 
 /** A kind of activity: its name, symbol and colour in the calendar, and how long it usually lasts. */
 export default function ActivityTypeScreen() {
@@ -48,6 +51,9 @@ function TypeForm({ type }: { type: ActivityType | null }) {
   const [kcal, setKcal] = useState(type?.kcalPerHour ?? 250);
   const valid = name.trim() !== '';
   const isGym = type?.ref === GYM_REF;
+  // The symbols in squares of a size in points, five to a row, so each symbol sits in the middle.
+  const { width } = useWindowDimensions();
+  const cell = Math.floor((Math.min(width, MaxContentWidth) - Spacing.lg * 2 - Spacing.md * 2 - GAP * (PER_ROW - 1)) / PER_ROW);
 
   const save = async () => {
     if (!valid) return;
@@ -81,35 +87,15 @@ function TypeForm({ type }: { type: ActivityType | null }) {
 
       <View style={styles.preview}>
         <ActivityBadge symbol={symbol} color={color} size={64} />
+        <AppText variant="headline" tone={name.trim() ? 'text' : 'textTertiary'} numberOfLines={1}>
+          {name.trim() || 'Nuovo tipo'}
+        </AppText>
       </View>
 
+      {/* No keyboard on opening: the sheet opens at its top, the keyboard comes with a tap on Nome. */}
       <ListGroup>
-        <FieldRow label="Nome" value={name} onChangeText={setName} placeholder="Es. Corsa" autoCapitalize="sentences" autoFocus={!type} />
-        <View style={styles.row}>
-          <AppText style={styles.flex}>Durata</AppText>
-          <StepButton symbol="minus" label="15 minuti in meno" disabled={minutes <= 15} onPress={() => setMinutes(Math.max(15, minutes - 15))} />
-          <AppText numeric style={styles.value}>
-            {formatMinutes(minutes)}
-          </AppText>
-          <StepButton symbol="plus" label="15 minuti in più" disabled={minutes >= 600} onPress={() => setMinutes(Math.min(600, minutes + 15))} />
-        </View>
+        <FieldRow label="Nome" value={name} onChangeText={setName} placeholder="Es. Corsa" autoCapitalize="sentences" />
       </ListGroup>
-      <SectionFooter>Quella abituale: vale per il tempo nel report quando un’attività non ha la sua.</SectionFooter>
-
-      <ListGroup>
-        <View style={styles.row}>
-          <AppText style={styles.flex}>Calorie all’ora</AppText>
-          <StepButton symbol="minus" label="25 kcal in meno" disabled={kcal <= 0} onPress={() => setKcal(Math.max(0, kcal - 25))} />
-          <AppText numeric style={styles.value}>
-            {kcal}
-          </AppText>
-          <StepButton symbol="plus" label="25 kcal in più" disabled={kcal >= 1500} onPress={() => setKcal(Math.min(1500, kcal + 25))} />
-        </View>
-      </ListGroup>
-      <SectionFooter>
-        Quante ne bruci in più che stando fermo, in un’ora. Si aggiungono all’obiettivo del giorno quando il Watch non c’è:
-        se l’attività la registra il Watch, conta il suo dato.
-      </SectionFooter>
 
       <SectionTitle>Colore</SectionTitle>
       <View style={[styles.palette, { backgroundColor: theme.card }]}>
@@ -142,12 +128,39 @@ function TypeForm({ type }: { type: ActivityType | null }) {
               }}
               accessibilityRole="radio"
               accessibilityState={{ selected: on }}
-              style={[styles.symbol, { backgroundColor: on ? colors[color] : theme.fill }]}>
+              style={[styles.symbol, { width: cell, height: cell, backgroundColor: on ? colors[color] : theme.fill }]}>
               <Icon name={s} size={22} color={on ? '#FFFFFF' : theme.text} />
             </Pressable>
           );
         })}
       </View>
+
+      <ListGroup style={styles.group}>
+        <View style={styles.row}>
+          <AppText style={styles.flex}>Durata</AppText>
+          <StepButton symbol="minus" label="15 minuti in meno" disabled={minutes <= 15} onPress={() => setMinutes(Math.max(15, minutes - 15))} />
+          <AppText numeric style={styles.value}>
+            {formatMinutes(minutes)}
+          </AppText>
+          <StepButton symbol="plus" label="15 minuti in più" disabled={minutes >= 600} onPress={() => setMinutes(Math.min(600, minutes + 15))} />
+        </View>
+      </ListGroup>
+      <SectionFooter>Quella abituale: vale per il tempo nel report quando un’attività non ha la sua.</SectionFooter>
+
+      <ListGroup>
+        <View style={styles.row}>
+          <AppText style={styles.flex}>Calorie all’ora</AppText>
+          <StepButton symbol="minus" label="25 kcal in meno" disabled={kcal <= 0} onPress={() => setKcal(Math.max(0, kcal - 25))} />
+          <AppText numeric style={styles.value}>
+            {kcal}
+          </AppText>
+          <StepButton symbol="plus" label="25 kcal in più" disabled={kcal >= 1500} onPress={() => setKcal(Math.min(1500, kcal + 25))} />
+        </View>
+      </ListGroup>
+      <SectionFooter>
+        Quante ne bruci in più che stando fermo, in un’ora. Si aggiungono all’obiettivo del giorno quando il Watch non c’è:
+        se l’attività la registra il Watch, conta il suo dato.
+      </SectionFooter>
 
       {type && !isGym ? (
         <View style={styles.actions}>
@@ -162,7 +175,8 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { padding: Spacing.lg, paddingBottom: Spacing.xxl * 2 },
   flex: { flex: 1 },
-  preview: { alignItems: 'center', paddingVertical: Spacing.md, marginBottom: Spacing.md },
+  preview: { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.md, marginBottom: Spacing.md },
+  group: { marginTop: Spacing.xl },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 52, paddingHorizontal: Spacing.lg },
   value: { minWidth: 92, textAlign: 'center' },
   palette: {
@@ -179,12 +193,11 @@ const styles = StyleSheet.create({
   symbols: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: Spacing.sm,
+    gap: GAP,
     padding: Spacing.md,
     borderRadius: Radius.lg,
     borderCurve: 'continuous',
   },
-  symbol: { width: '18%', aspectRatio: 1, borderRadius: 14, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
+  symbol: { borderRadius: 14, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
   actions: { paddingTop: Spacing.xl },
 });

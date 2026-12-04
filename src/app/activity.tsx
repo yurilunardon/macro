@@ -1,7 +1,8 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import type { SFSymbol } from 'expo-symbols';
+import { ActivityIndicator, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { ActivityBadge } from '@/components/activity-badge';
 import { AppText } from '@/components/app-text';
@@ -15,7 +16,7 @@ import { choose } from '@/components/prompt';
 import { StepButton } from '@/components/stepper';
 import { TimePicker } from '@/components/time-picker';
 import { WeekdayPicker } from '@/components/weekday-picker';
-import { Radius, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import {
   addActivity,
   addPlan,
@@ -287,34 +288,27 @@ function ActivityForm({ draft, types, today, weekly }: { draft: Draft; types: Ac
         <Stack.Toolbar.Button icon="checkmark" variant="prominent" accessibilityLabel="Salva" disabled={!valid} onPress={() => void save()} />
       </Stack.Toolbar>
 
-      {/* The kinds side by side, as the colours of a calendar in Calendar's new event. */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.types} style={styles.typesScroll}>
-        {choices.map((t) => {
-          const on = t.id === typeId;
-          return (
-            <Pressable
-              key={t.id}
-              onPress={() => pickType(t)}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: on }}
-              style={({ pressed }) => [
-                styles.type,
-                { backgroundColor: theme.card, borderColor: on ? theme.accent : 'transparent' },
-                pressed && styles.pressed,
-              ]}>
-              <ActivityBadge symbol={t.symbol} color={t.color} size={26} />
-              <AppText weight={on ? '600' : '400'}>{t.name}</AppText>
-            </Pressable>
-          );
-        })}
-        <Pressable
-          onPress={() => router.push('/activity-type')}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.type, { backgroundColor: theme.card, borderColor: 'transparent' }, pressed && styles.pressed]}>
-          <Icon name="plus" size={18} tone="accent" weight="semibold" />
-          <AppText tone="accent">Altro</AppText>
-        </Pressable>
-      </ScrollView>
+      {/* The kind first, as the calendar in Calendar's new event: a row that opens the list of kinds. */}
+      <ListGroup style={styles.typeGroup}>
+        <MenuButton
+          icon="list.bullet"
+          accessibilityLabel="Tipo di attività"
+          groups={[
+            { actions: choices.map((t) => ({ label: t.name, icon: t.symbol as SFSymbol, checked: t.id === typeId, onPress: () => pickType(t) })) },
+            { actions: [{ label: 'Nuovo tipo', icon: 'plus', onPress: () => router.push('/activity-type') }] },
+          ]}>
+          <View style={styles.typeRow}>
+            {type ? <ActivityBadge symbol={type.symbol} color={type.color} size={32} /> : null}
+            <View style={styles.flex}>
+              <AppText weight="600">{type?.name ?? 'Scegli il tipo'}</AppText>
+              <AppText variant="footnote" tone="textSecondary">
+                Tocca per cambiare tipo
+              </AppText>
+            </View>
+            <Icon name="chevron.up.chevron.down" size={13} tone="textTertiary" />
+          </View>
+        </MenuButton>
+      </ListGroup>
 
       <ListGroup>
         <Row title="Giorno" chevron={false} detail={<DatePicker value={date} onChange={setDate} accessibilityLabel="Giorno" />} />
@@ -467,19 +461,8 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { padding: Spacing.lg, paddingBottom: Spacing.xxl * 2 },
   flex: { flex: 1 },
-  pressed: { opacity: 0.6 },
-  typesScroll: { marginHorizontal: -Spacing.lg, marginBottom: Spacing.lg },
-  types: { paddingHorizontal: Spacing.lg, gap: Spacing.sm },
-  type: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    minHeight: 44,
-    paddingLeft: Spacing.sm,
-    paddingRight: Spacing.md,
-    borderRadius: Radius.pill,
-    borderWidth: 2,
-  },
+  typeGroup: { marginBottom: Spacing.xl },
+  typeRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 60, paddingHorizontal: Spacing.lg },
   group: { marginTop: Spacing.xl },
   detail: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 52, paddingHorizontal: Spacing.lg },

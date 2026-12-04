@@ -16,6 +16,7 @@ export default function CalendarLayout() {
       <Stack.Screen name="work" options={{ title: 'Lavoro' }} />
       <Stack.Screen name="feed" options={{ title: 'Partite' }} />
       <Stack.Screen name="weigh-in" options={{ title: 'Pesata' }} />
+      <Stack.Screen name="reminders" options={{ title: 'Promemoria' }} />
       <Stack.Screen name="supplements" options={{ title: 'Integratori' }} />
       <Stack.Screen name="activity-types" options={{ title: 'Tipi di attività' }} />
       <Stack.Screen name="report" options={{ title: 'Report' }} />
