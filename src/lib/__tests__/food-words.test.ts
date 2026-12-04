@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { catalogStems, catalogText, looksLikeSeveral, parseWords, type CatalogFood } from '../food-words';
+import { catalogStems, catalogText, looksLikeSeveral, parseWords, whyNoFoods, type CatalogFood } from '../food-words';
 
 const catalog: CatalogFood[] = [
   { id: 12, name: 'Pasta di semola, cruda', brand: null, unit: 'g' },
@@ -52,6 +52,24 @@ describe('parseWords', () => {
     expect(parseWords(json, map, 'recipe')!.title).toBe('Ricetta');
     expect(parseWords('{"title":"x","items":[]}', map, 'meal')).toBeNull();
     expect(parseWords('not json', map, 'meal')).toBeNull();
+  });
+});
+
+describe('a packaged product and answers not quite JSON', () => {
+  const item = { foodId: 999, name: 'Pasticcio zucca e salsiccia Giovanni Rana', unit: 'g', amount: 350, guessed: true, why: 'una confezione', kcal: '165', protein: 7.5, carbs: 15, fat: 8 };
+  it('keeps a product given an unknown id when it has its values, also written as text', () => {
+    const r = parseWords(JSON.stringify({ title: 'Pasticcio', items: [item] }), map, 'meal')!;
+    expect(r.items[0].food).toMatchObject({ kind: 'new', name: 'Pasticcio zucca e salsiccia Giovanni Rana', per100: { kcal: 165 } });
+  });
+  it('reads the JSON between fences or with words around it', () => {
+    const body = JSON.stringify({ title: 'Pasticcio', items: [item] });
+    expect(parseWords('```json\n' + body + '\n```', map, 'meal')?.items).toHaveLength(1);
+    expect(parseWords('Ecco: ' + body, map, 'meal')?.items).toHaveLength(1);
+  });
+  it('says why nothing came out', () => {
+    expect(whyNoFoods('ciao')).toBe('risposta non in JSON');
+    expect(whyNoFoods('{"title":"x","items":[]}')).toBe('nessun alimento nella risposta');
+    expect(whyNoFoods('{"items":[{"foodId":999,"amount":100}]}')).toMatch(/^1 alimenti scartati/);
   });
 });
 

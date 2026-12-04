@@ -191,7 +191,7 @@ function log(entry: GeminiLogEntry): void {
 }
 
 /** A line of its own in the log: what was made of an answer that came. */
-function logNote(what: string, note: string): void {
+export function logNote(what: string, note: string): void {
   log({ at: new Date().toISOString(), what, status: 200, ms: 0, firstMs: null, bytes: 0, note });
 }
 

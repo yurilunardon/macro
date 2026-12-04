@@ -54,7 +54,8 @@ export const WORDS_SCHEMA = {
           carbs: { type: 'NUMBER' },
           fat: { type: 'NUMBER' },
         },
-        required: ['name', 'unit', 'amount', 'guessed'],
+        // The values always: a food given an id that is not in the catalogue still has them.
+        required: ['name', 'unit', 'amount', 'guessed', 'kcal', 'protein', 'carbs', 'fat'],
       },
     },
   },
@@ -108,7 +109,36 @@ export function wordsQuestion(kind: WordsKind, text: string): string {
   return kind === 'recipe' ? `RICETTA:\n${text.trim()}` : `PASTO GIÀ MANGIATO:\n${text.trim()}`;
 }
 
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+/** A number, also written as text ("180", "12,5"). */
+const num = (v: unknown): number | null => {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v.trim().replace(',', '.')) : v;
+  return typeof n === 'number' && Number.isFinite(n) ? n : null;
+};
+
+/** The JSON of an answer, also when it comes between ``` fences or with words around it. */
+export function answerJson(text: string): unknown {
+  const attempts = [text, text.replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '')];
+  const from = text.indexOf('{');
+  const to = text.lastIndexOf('}');
+  if (from >= 0 && to > from) attempts.push(text.slice(from, to + 1));
+  for (const attempt of attempts) {
+    try {
+      return JSON.parse(attempt);
+    } catch {
+      // The next way.
+    }
+  }
+  return undefined;
+}
+
+/** Why an answer gave no foods, for the Gemini log. */
+export function whyNoFoods(json: string): string {
+  const data = answerJson(json) as { items?: unknown } | undefined;
+  if (data === undefined) return 'risposta non in JSON';
+  if (!data || typeof data !== 'object' || !Array.isArray(data.items)) return 'risposta senza «items»';
+  if (data.items.length === 0) return 'nessun alimento nella risposta';
+  return `${data.items.length} alimenti scartati (id sconosciuti, valori o quantità impossibili)`;
+}
 
 function per100Of(raw: Record<string, unknown>): Nutrients | null {
   const kcal = num(raw.kcal);
@@ -122,12 +152,7 @@ function per100Of(raw: Record<string, unknown>): Nutrients | null {
 
 /** The model's answer, kept only where it makes sense: foods that exist, amounts and values that can be. */
 export function parseWords(json: string, catalog: ReadonlyMap<number, CatalogFood>, kind: WordsKind): WordsResult | null {
-  let data: unknown;
-  try {
-    data = JSON.parse(json);
-  } catch {
-    return null;
-  }
+  const data = answerJson(json);
   if (!data || typeof data !== 'object') return null;
   const d = data as { title?: unknown; items?: unknown };
   if (!Array.isArray(d.items)) return null;
