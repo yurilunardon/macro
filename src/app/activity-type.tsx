@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, usePathname, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -14,6 +14,7 @@ import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { addActivityType, deleteActivityType, getActivityTypes, updateActivityType } from '@/db/calendar';
 import { useLiveQuery } from '@/db/live';
 import { useActivityColors } from '@/hooks/use-activity-colors';
+import { typePick } from '@/hooks/type-pick';
 import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
 import { ACTIVITY_COLORS, ACTIVITY_SYMBOLS, COLOR_NAMES, formatMinutes, GYM_REF, type ActivityType } from '@/lib/calendar';
@@ -44,6 +45,8 @@ function TypeForm({ type }: { type: ActivityType | null }) {
   const theme = useTheme();
   const colors = useActivityColors();
   const today = useToday();
+  // Inside the sheet of Nuova attività, come in from its list of types: back, not close.
+  const inSheet = usePathname().startsWith('/activity/');
   const [name, setName] = useState(type?.name ?? '');
   const [symbol, setSymbol] = useState(type?.symbol ?? 'figure.run');
   const [color, setColor] = useState(type?.color ?? 'blue');
@@ -59,7 +62,16 @@ function TypeForm({ type }: { type: ActivityType | null }) {
     if (!valid) return;
     const input = { name, symbol, color, minutes, kcalPerHour: kcal };
     if (type) await updateActivityType(db, type.id, input);
-    else await addActivityType(db, input);
+    else {
+      const id = await addActivityType(db, input);
+      // A new type made from Nuova attività is the one chosen: straight back to the form.
+      if (inSheet) {
+        typePick.pick(id);
+        haptics.success();
+        router.dismiss(2);
+        return;
+      }
+    }
     haptics.success();
     router.back();
   };
@@ -78,9 +90,11 @@ function TypeForm({ type }: { type: ActivityType | null }) {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets>
       <Stack.Screen options={{ title: type ? type.name : 'Nuovo tipo' }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Annulla" onPress={() => router.back()} />
-      </Stack.Toolbar>
+      {inSheet ? null : (
+        <Stack.Toolbar placement="left">
+          <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Annulla" onPress={() => router.back()} />
+        </Stack.Toolbar>
+      )}
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button icon="checkmark" variant="prominent" accessibilityLabel="Salva" disabled={!valid} onPress={() => void save()} />
       </Stack.Toolbar>

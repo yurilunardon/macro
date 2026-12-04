@@ -1,8 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import type { SFSymbol } from 'expo-symbols';
-import { ActivityIndicator, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { ActivityBadge } from '@/components/activity-badge';
 import { AppText } from '@/components/app-text';
@@ -34,6 +33,7 @@ import {
 import { getTrainingSettings } from '@/db/days';
 import { useLiveQuery } from '@/db/live';
 import { getPrograms } from '@/db/programs';
+import { typePick } from '@/hooks/type-pick';
 import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
 import { formatMinutes, formatWeekdays, GYM_REF, parseTimeKey, timeKey, type ActivityType, type StoredStatus } from '@/lib/calendar';
@@ -264,12 +264,16 @@ function ActivityForm({ draft, types, today, weekly }: { draft: Draft; types: Ac
     }
   };
 
-  const pickType = (next: ActivityType) => {
-    haptics.selection();
-    setTypeId(next.id);
-    // A new activity takes the usual length of its kind until it is changed by hand.
-    if (draft.mode === 'new') setMinutes(null);
-  };
+  // The list of types hands back the one picked (or just made).
+  useEffect(
+    () =>
+      typePick.listen((id) => {
+        setTypeId(id);
+        // A new activity takes the usual length of its kind until it is changed by hand.
+        if (draft.mode === 'new') setMinutes(null);
+      }),
+    [draft.mode],
+  );
 
   const past = draft.mode !== 'new' && draft.date <= today;
 
@@ -288,26 +292,22 @@ function ActivityForm({ draft, types, today, weekly }: { draft: Draft; types: Ac
         <Stack.Toolbar.Button icon="checkmark" variant="prominent" accessibilityLabel="Salva" disabled={!valid} onPress={() => void save()} />
       </Stack.Toolbar>
 
-      {/* The kind first, as the calendar in Calendar's new event: a row that opens the list of kinds. */}
+      {/* The kind first, as the calendar in Calendar's new event: a row that opens the list of types. */}
       <ListGroup style={styles.typeGroup}>
-        <MenuButton
-          icon="list.bullet"
-          accessibilityLabel="Tipo di attività"
-          groups={[
-            { actions: choices.map((t) => ({ label: t.name, icon: t.symbol as SFSymbol, checked: t.id === typeId, onPress: () => pickType(t) })) },
-            { actions: [{ label: 'Nuovo tipo', icon: 'plus', onPress: () => router.push('/activity-type') }] },
-          ]}>
-          <View style={styles.typeRow}>
-            {type ? <ActivityBadge symbol={type.symbol} color={type.color} size={32} /> : null}
-            <View style={styles.flex}>
-              <AppText weight="600">{type?.name ?? 'Scegli il tipo'}</AppText>
-              <AppText variant="footnote" tone="textSecondary">
-                Tocca per cambiare tipo
-              </AppText>
-            </View>
-            <Icon name="chevron.up.chevron.down" size={13} tone="textTertiary" />
+        <Pressable
+          onPress={() => router.push({ pathname: '/activity/types', params: { selected: typeId } })}
+          accessibilityRole="button"
+          accessibilityLabel={`Tipo: ${type?.name ?? 'da scegliere'}`}
+          style={({ pressed }) => [styles.typeRow, pressed && { backgroundColor: theme.cardPressed }]}>
+          {type ? <ActivityBadge symbol={type.symbol} color={type.color} size={32} /> : null}
+          <View style={styles.flex}>
+            <AppText weight="600">{type?.name ?? 'Scegli il tipo'}</AppText>
+            <AppText variant="footnote" tone="textSecondary">
+              Tipo di attività
+            </AppText>
           </View>
-        </MenuButton>
+          <Icon name="chevron.right" size={13} tone="textTertiary" weight="semibold" />
+        </Pressable>
       </ListGroup>
 
       <ListGroup>
