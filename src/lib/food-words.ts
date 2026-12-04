@@ -3,6 +3,8 @@
  * read by the coach into foods of the app with their amounts. The model only picks foods and
  * guesses amounts; the values come from the app's foods, except for those it does not have.
  */
+import type { FoodFields } from './food-validation';
+import { numberToInput } from './format';
 import type { Nutrients, Unit } from './nutrition';
 import { normalizeSearch } from './search';
 
@@ -16,7 +18,7 @@ export type CatalogFood = { id: number; name: string; brand: string | null; unit
 
 export type WordsFood =
   | { kind: 'known'; id: number }
-  | { kind: 'new'; name: string; unit: Unit; per100: Nutrients };
+  | { kind: 'new'; name: string; brand: string | null; unit: Unit; per100: Nutrients };
 
 export type WordsItem = {
   food: WordsFood;
@@ -53,6 +55,12 @@ export const WORDS_SCHEMA = {
           protein: { type: 'NUMBER' },
           carbs: { type: 'NUMBER' },
           fat: { type: 'NUMBER' },
+          // Only for a food not in the catalogue: what its label would say besides the four.
+          brand: { type: 'STRING' },
+          sugars: { type: 'NUMBER' },
+          satFat: { type: 'NUMBER' },
+          fiber: { type: 'NUMBER' },
+          salt: { type: 'NUMBER' },
         },
         // The values always: a food given an id that is not in the catalogue still has them.
         required: ['name', 'unit', 'amount', 'guessed', 'kcal', 'protein', 'carbs', 'fat'],
@@ -91,12 +99,12 @@ export function wordsSystem(catalog: readonly CatalogFood[]): string {
     '',
     'Regole:',
     '- Per ogni alimento scegli dal CATALOGO l’id di quello più adatto (foodId). Per una RICETTA scegli la versione cruda o secca, come si pesa prima di cucinare; per un PASTO la versione già pronta o cotta.',
-    '- Se nel catalogo non c’è niente di adatto, foodId null: dai name (nome breve e generico, in italiano), unit, e i valori medi per 100 g o 100 ml in kcal, protein, carbs, fat.',
+    '- Se nel catalogo non c’è niente di adatto, foodId null: dai name (nome breve e generico, in italiano), unit, e i valori medi per 100 g o 100 ml in kcal, protein, carbs, fat, e se li sai sugars, satFat, fiber, salt.',
     '- name: il nome dell’alimento scelto. unit: quella del catalogo. amount: la quantità in quell’unità.',
     '- Se la quantità è scritta in grammi o ml usala, guessed false. Se è a parole («una bottiglia», «2 mozzarelle», «un filo d’olio», «q.b.») o manca, stimala con le porzioni tipiche italiane: guessed true e in why come l’hai stimata, al massimo cinque parole («una bottiglia», «2 da 125 g», «non detto»).',
     '- Un numero senza unità vicino a un ingrediente sono grammi («300 di macinato» = 300 g).',
     '- Sale, pepe, spezie, erbe e acqua di cottura non metterli.',
-    '- Un prodotto confezionato di una marca («lasagne Giovanni Rana», «yogurt greco Fage», «Pan di Stelle») tienilo intero, mai scomposto: se nel catalogo non c’è quel prodotto, foodId null, name con la marca («Lasagne alla bolognese Giovanni Rana»), i valori per 100 g della sua etichetta come li conosci, amount la confezione intera se si capisce che l’ha mangiata tutta, altrimenti una porzione.',
+    '- Un prodotto confezionato di una marca («lasagne Giovanni Rana», «yogurt greco Fage», «Pan di Stelle») tienilo intero, mai scomposto: se nel catalogo non c’è quel prodotto, foodId null, name senza la marca («Lasagne alla bolognese»), brand la marca («Giovanni Rana»), i valori per 100 g della sua etichetta come li conosci (anche sugars, satFat, fiber, salt), amount la confezione intera se si capisce che l’ha mangiata tutta, altrimenti una porzione.',
     '- In un PASTO, scomponi i piatti nei loro ingredienti principali solo se nel catalogo non c’è il piatto intero; dai le porzioni di un piatto normale. optional true per quello che potrebbe non esserci (lo zucchero nel caffè). In una RICETTA optional è sempre false.',
     '- title: il nome breve del piatto o del pasto, con la maiuscola («Pasta al forno», «Colazione al bar»).',
     '',
@@ -147,7 +155,12 @@ function per100Of(raw: Record<string, unknown>): Nutrients | null {
   const fat = num(raw.fat);
   if (kcal === null || protein === null || carbs === null || fat === null) return null;
   if (kcal < 0 || kcal > 900 || [protein, carbs, fat].some((v) => v < 0 || v > 100) || protein + carbs + fat > 105) return null;
-  return { kcal, protein, carbs, fat, sugars: null, fiber: null, satFat: null, salt: null };
+  // The label's other values, when given and possible: a part never more than its whole.
+  const part = (v: unknown, whole: number) => {
+    const n = num(v);
+    return n !== null && n >= 0 && n <= whole ? n : null;
+  };
+  return { kcal, protein, carbs, fat, sugars: part(raw.sugars, carbs), satFat: part(raw.satFat, fat), fiber: part(raw.fiber, 100), salt: part(raw.salt, 100) };
 }
 
 /** The model's answer, kept only where it makes sense: foods that exist, amounts and values that can be. */
@@ -174,11 +187,39 @@ export function parseWords(json: string, catalog: ReadonlyMap<number, CatalogFoo
     const per100 = per100Of(raw);
     if (!name || !per100) continue;
     const unit: Unit = raw.unit === 'ml' ? 'ml' : 'g';
-    items.push({ ...base, food: { kind: 'new', name, unit, per100 }, name, unit });
+    const brand = typeof raw.brand === 'string' && raw.brand.trim() ? raw.brand.trim().slice(0, 60) : null;
+    items.push({ ...base, food: { kind: 'new', name, brand, unit, per100 }, name, unit });
   }
   if (items.length === 0) return null;
   const title = typeof d.title === 'string' && d.title.trim() ? d.title.trim().slice(0, 60) : kind === 'recipe' ? 'Ricetta' : 'Pasto';
   return { title, items };
+}
+
+/**
+ * A food Gemini made up, as the form of a new food filled in: checked by the user before it is
+ * saved. A whole pack eaten becomes its serving, so the quantity is one tap.
+ */
+export function fieldsFromWords(item: WordsItem): FoodFields | null {
+  if (item.food.kind !== 'new') return null;
+  const { name, brand, unit, per100 } = item.food;
+  const pack = item.why !== null && /confezion/i.test(item.why);
+  const value = (v: number | null, decimals = 1) => (v === null ? '' : numberToInput(v, decimals));
+  return {
+    name,
+    brand: brand ?? '',
+    barcode: '',
+    unit,
+    servingSize: pack ? numberToInput(item.amount) : '',
+    servingLabel: pack ? 'confezione' : '',
+    kcal: numberToInput(per100.kcal, 0),
+    protein: value(per100.protein),
+    carbs: value(per100.carbs),
+    sugars: value(per100.sugars),
+    fat: value(per100.fat),
+    satFat: value(per100.satFat),
+    fiber: value(per100.fiber),
+    salt: value(per100.salt, 2),
+  };
 }
 
 /** Text that reads as more than one food: worth the coach rather than the search. */

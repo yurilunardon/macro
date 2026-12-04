@@ -43,7 +43,7 @@ export async function resolveWords(db: SQLiteDatabase, items: readonly WordsItem
     } else {
       const same = await db.getFirstAsync<{ id: number }>(
         `SELECT id FROM foods WHERE source = 'custom' AND brand = ? AND name = ? COLLATE NOCASE`,
-        COACH_BRAND,
+        item.food.brand ?? COACH_BRAND,
         item.food.name,
       );
       const id =
@@ -51,7 +51,7 @@ export async function resolveWords(db: SQLiteDatabase, items: readonly WordsItem
         (await insertFood(db, {
           barcode: null,
           name: item.food.name,
-          brand: COACH_BRAND,
+          brand: item.food.brand ?? COACH_BRAND,
           unit: item.food.unit,
           per100: item.food.per100,
           servingSize: null,

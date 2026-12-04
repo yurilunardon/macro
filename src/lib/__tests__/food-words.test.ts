@@ -27,7 +27,7 @@ describe('parseWords', () => {
     const r = parseWords(json, map, 'recipe')!;
     expect(r.title).toBe('Pasta al forno');
     expect(r.items[0]).toEqual({ food: { kind: 'known', id: 12 }, name: 'Pasta di semola, cruda', unit: 'g', amount: 500, guessed: false, why: null, optional: false });
-    expect(r.items[1].food).toEqual({ kind: 'new', name: 'Mozzarella', unit: 'g', per100: { kcal: 250, protein: 19, carbs: 2, fat: 18, sugars: null, fiber: null, satFat: null, salt: null } });
+    expect(r.items[1].food).toEqual({ kind: 'new', name: 'Mozzarella', brand: null, unit: 'g', per100: { kcal: 250, protein: 19, carbs: 2, fat: 18, sugars: null, fiber: null, satFat: null, salt: null } });
     expect(r.items[1].why).toBe('2 da 125 g');
   });
 
@@ -60,6 +60,16 @@ describe('a packaged product and answers not quite JSON', () => {
   it('keeps a product given an unknown id when it has its values, also written as text', () => {
     const r = parseWords(JSON.stringify({ title: 'Pasticcio', items: [item] }), map, 'meal')!;
     expect(r.items[0].food).toMatchObject({ kind: 'new', name: 'Pasticcio zucca e salsiccia Giovanni Rana', per100: { kcal: 165 } });
+  });
+  it('keeps the brand apart and the label values that can be', () => {
+    const product = { ...item, name: 'Pasticcio zucca e salsiccia', brand: 'Giovanni Rana', sugars: 2, satFat: 3.1, fiber: 1.4, salt: 0.9 };
+    expect(parseWords(JSON.stringify({ title: 'Pasticcio', items: [product] }), map, 'meal')!.items[0].food).toMatchObject({
+      brand: 'Giovanni Rana',
+      per100: { kcal: 165, sugars: 2, satFat: 3.1, fiber: 1.4, salt: 0.9 },
+    });
+    // Sugars more than the carbs are not a label.
+    const wrong = { ...product, sugars: 40 };
+    expect(parseWords(JSON.stringify({ title: 'Pasticcio', items: [wrong] }), map, 'meal')!.items[0].food).toMatchObject({ per100: { sugars: null } });
   });
   it('reads the JSON between fences or with words around it', () => {
     const body = JSON.stringify({ title: 'Pasticcio', items: [item] });

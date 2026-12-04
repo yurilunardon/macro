@@ -18,16 +18,20 @@ import { ScreenScroll } from '@/components/screen';
 import { toast } from '@/components/toast';
 import { Radius, Spacing } from '@/constants/theme';
 import { addEntry } from '@/db/entries';
+import { getFood } from '@/db/foods';
 import { resolveWords } from '@/db/food-words';
+import { newFoodDraft } from '@/hooks/new-food-draft';
 import { useAddFlowParams, useCloseAddFlow } from '@/hooks/use-add-flow';
 import { recipeDraft } from '@/hooks/use-recipe-draft';
 import { useTheme } from '@/hooks/use-theme';
 import { formatKcal, formatNumber, numberToInput } from '@/lib/format';
-import type { WordsKind } from '@/lib/food-words';
+import { fieldsFromWords, type WordsKind } from '@/lib/food-words';
 import { mealLabel } from '@/lib/meals';
 import { CoachError, coachFailure, useCoachKey } from '@/services/coach';
 import { readWords, type ReadItem } from '@/services/food-words';
 import { haptics } from '@/services/haptics';
+
+const NOTE = 'Valori stimati da Gemini: controllali con l’etichetta prima di salvare.';
 
 /** Past this the reading is given up: better to try again than to wait for nothing. */
 const READ_LIMIT_MS = 90_000;
@@ -48,7 +52,7 @@ function Words() {
   const db = useSQLiteContext();
   const theme = useTheme();
   const close = useCloseAddFlow();
-  const { meal, date, mode } = useAddFlowParams();
+  const { meal, date, mode, forward } = useAddFlowParams();
   const kind: WordsKind = mode === 'ingredient' ? 'recipe' : 'meal';
   const given = useLocalSearchParams<{ text?: string }>().text?.trim() ?? '';
   const [text, setText] = useState(given);
@@ -79,6 +83,13 @@ function Words() {
       .then((result) => {
         if (run !== reading.current) return;
         haptics.success();
+        // One product Gemini does not have, as a pack from the shop: its form, filled in, then the quantity.
+        const only = result.items.length === 1 ? fieldsFromWords(result.items[0]) : null;
+        if (only) {
+          newFoodDraft.set({ fields: only, note: NOTE });
+          router.replace({ pathname: '/add/custom', params: { ...forward, draft: '1' } });
+          return;
+        }
         setState({ phase: 'review', title: result.title, items: result.items.map((i) => ({ ...i, on: !i.optional })) });
       })
       .catch((e: unknown) => {
@@ -122,7 +133,21 @@ function Words() {
     const chosen = state.items.filter((i) => i.on);
     const kcal = chosen.reduce((sum, i) => sum + (i.per100.kcal * i.amount) / 100, 0);
     const setItem = (index: number, change: Partial<ReadItem & { on: boolean }>) =>
-      setState({ ...state, items: state.items.map((i, k) => (k === index ? { ...i, ...change } : i)) });
+      setState((now) => (now.phase === 'review' ? { ...now, items: now.items.map((i, k) => (k === index ? { ...i, ...change } : i)) } : now));
+    // A food Gemini made up opens as a new food to check; once saved it is one of the user's.
+    const check = (index: number) => {
+      const fields = fieldsFromWords(state.items[index]);
+      if (!fields) return;
+      newFoodDraft.set({
+        fields,
+        note: NOTE,
+        onSaved: (id) =>
+          void getFood(db, id).then((food) => {
+            if (food) setItem(index, { food: { kind: 'known', id }, name: food.name, unit: food.unit, per100: food.per100, on: true });
+          }),
+      });
+      router.push({ pathname: '/add/custom', params: { ...forward, draft: '1' } });
+    };
 
     const add = async () => {
       if (chosen.length === 0) return;
@@ -163,22 +188,24 @@ function Words() {
                 setItem(index, { on: !item.on });
               }}
               onPress={() =>
-                promptNumber({
-                  title: item.name,
-                  message: `Quantità in ${item.unit}.`,
-                  defaultValue: numberToInput(item.amount),
-                  min: 0.1,
-                  max: 5000,
-                  onSubmit: (amount) => setItem(index, { amount, guessed: false, why: null, on: true }),
-                })
+                item.food.kind === 'new'
+                  ? check(index)
+                  : promptNumber({
+                      title: item.name,
+                      message: `Quantità in ${item.unit}.`,
+                      defaultValue: numberToInput(item.amount),
+                      min: 0.1,
+                      max: 5000,
+                      onSubmit: (amount) => setItem(index, { amount, guessed: false, why: null, on: true }),
+                    })
               }
             />
           ))}
         </ListGroup>
         <SectionFooter>
           {kind === 'recipe'
-            ? 'In arancione quello che Gemini ha dovuto indovinare. Tocca una riga per cambiare i grammi, il cerchio per toglierla. Se un alimento è sbagliato, toglilo e aggiungi quello giusto dalla ricetta.'
-            : 'Le porzioni in arancione sono quelle tipiche. Tocca una riga per cambiare i grammi, il cerchio per toglierla.'}
+            ? 'In arancione quello che Gemini ha dovuto indovinare. Tocca una riga per cambiare i grammi, il cerchio per toglierla; un alimento nuovo si apre per controllarne i valori. Se un alimento è sbagliato, toglilo e aggiungi quello giusto dalla ricetta.'
+            : 'Le porzioni in arancione sono quelle tipiche. Tocca una riga per cambiare i grammi, il cerchio per toglierla; un alimento nuovo si apre per controllarne i valori.'}
         </SectionFooter>
         <View style={styles.actions}>
           <Button
@@ -239,12 +266,12 @@ function Words() {
 function ItemRow({ item, onToggle, onPress }: { item: ReadItem & { on: boolean }; onToggle: () => void; onPress: () => void }) {
   const theme = useTheme();
   const kcal = (item.per100.kcal * item.amount) / 100;
-  const notes = [item.guessed ? (item.why ?? 'stimato') : null, item.food.kind === 'new' ? 'valori stimati' : null].filter(Boolean);
+  const notes = [item.guessed ? (item.why ?? 'stimato') : null, item.food.kind === 'new' ? 'nuovo, da controllare' : null].filter(Boolean);
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityHint="Tocca per cambiare la quantità"
+      accessibilityHint={item.food.kind === 'new' ? 'Tocca per controllare i valori' : 'Tocca per cambiare la quantità'}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.cardPressed }]}>
       <Pressable
         onPress={onToggle}

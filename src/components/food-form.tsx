@@ -31,6 +31,9 @@ type FoodFormProps = {
   onSaved: (id: number, created: boolean) => void;
   /** Screen that photographs the nutrition label, in the same stack as the form. */
   labelRoute?: Href;
+  /** A new food already filled in, e.g. by Gemini, with a word on where the values come from. */
+  initialFields?: FoodFields;
+  note?: string;
 };
 
 /** "359 kcal · P 13 · C 71 · G 2 g", only the values that were found. */
@@ -47,7 +50,7 @@ function scanSummary(v: LabelValues): string {
 }
 
 /** Form to create a food or correct one, with values per 100 g or 100 ml. */
-export function FoodForm({ foodId, initialBarcode = null, onSaved, labelRoute }: FoodFormProps) {
+export function FoodForm({ foodId, initialBarcode = null, onSaved, labelRoute, initialFields, note }: FoodFormProps) {
   const db = useSQLiteContext();
   const router = useRouter();
   const theme = useTheme();
@@ -55,7 +58,7 @@ export function FoodForm({ foodId, initialBarcode = null, onSaved, labelRoute }:
   // Results from before the form opened, or already used or dismissed, are not offered.
   const [handledScan, setHandledScan] = useState(() => labelScan.latestId());
   const pendingScan = scan && scan.id > handledScan ? scan : null;
-  const [fields, setFields] = useState<FoodFields>({ ...EMPTY_FOOD_FIELDS, barcode: initialBarcode ?? '' });
+  const [fields, setFields] = useState<FoodFields>(() => initialFields ?? { ...EMPTY_FOOD_FIELDS, barcode: initialBarcode ?? '' });
   const [base, setBase] = useState<Food | null>(null);
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -141,6 +144,11 @@ export function FoodForm({ foodId, initialBarcode = null, onSaved, labelRoute }:
           <AppText variant="footnote" tone="textSecondary">
             Verifica con l’etichetta.
           </AppText>
+        </Card>
+      ) : null}
+      {note ? (
+        <Card style={[styles.scan, { backgroundColor: theme.accentSoft }]}>
+          <AppText variant="subhead">{note}</AppText>
         </Card>
       ) : null}
       {canReadLabels && labelRoute ? (
