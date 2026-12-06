@@ -267,8 +267,7 @@ function TrainingLine({ rows, days, details, past, today, canStart, names, onOpe
   // The next workout starts open and the others folded; each then stays as it was left.
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const isOpen = (row: LineRow<WorkoutSummary>) => toggled.get(row.key) ?? row.kind === 'next';
-  // The next two workouts in their day's colour (round 28 A); the ones after stay grey, the done ones dimmed.
-  const soonKey = rows.filter((r) => r.kind === 'next' || r.kind === 'later')[1]?.key ?? null;
+  // Every workout to come in its day's colour, the next one brightest (round 30).
   const toggle = (row: LineRow<WorkoutSummary>) => {
     haptics.selection();
     setToggled(new Map(toggled).set(row.key, !isOpen(row)));
@@ -282,7 +281,7 @@ function TrainingLine({ rows, days, details, past, today, canStart, names, onOpe
         const last = index === rows.length - 1;
         const open = isOpen(row);
         const day = row.kind === 'past' || row.kind === 'active' ? null : days.find((d) => d.id === row.dayId);
-        const soon = row.key === soonKey;
+        const soon = row.kind === 'later';
         const color = day && (row.kind === 'next' || soon) ? activityColors[dayColor(day.icon)] : null;
         return (
           <View key={row.key} style={styles.step}>
@@ -350,7 +349,7 @@ function TrainingLine({ rows, days, details, past, today, canStart, names, onOpe
 function DayCardFrame({ glow, tint, active, children }: { glow: string | null; tint: string | null; active: boolean; children: ReactNode }) {
   const theme = useTheme();
   if (glow) return <GlowCard color={glow}>{children}</GlowCard>;
-  // The one after the next: lit as the next, more softly (round 30).
+  // The ones after the next: lit as the next, more softly (round 30).
   if (tint) return <GlowCard color={tint} strength={0.6}>{children}</GlowCard>;
   return <View style={[styles.dayCard, { backgroundColor: active ? theme.accentSoft : theme.card }]}>{children}</View>;
 }

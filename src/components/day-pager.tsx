@@ -38,7 +38,9 @@ export type DayPageProps = {
  * beside the current one, slid to like any neighbour, and then the list is renumbered around it
  * so that page stays where it is.
  */
-export function useDayPager(today: DateKey, asked: DateKey | null = null, scroll?: ScrollTop) {
+export function useDayPager(today: DateKey, asked: DateKey | null = null, scroll?: ScrollTop, options: { steady?: boolean } = {}) {
+  // `steady`: as tall as the tallest day seen, so what is under the pager never moves (Il piano).
+  const steady = options.steady ?? false;
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [base, setBase] = useState(asked ?? today);
@@ -72,13 +74,19 @@ export function useDayPager(today: DateKey, asked: DateKey | null = null, scroll
   const heights = useRef(new Map<DateKey, number>());
   const [height, setHeightState] = useState<number | undefined>(undefined);
   const heightNow = useRef<number | undefined>(undefined);
-  const setHeight = (next: number) => {
+  const setHeight = (asked: number) => {
+    const next = steady ? Math.max(asked, ...heights.current.values()) : asked;
+    if (next === heightNow.current) return;
     heightNow.current = next;
     setHeightState(next);
   };
   const dayAtShown = useRef(date);
   const onPageLayout = (day: DateKey, h: number) => {
     heights.current.set(day, h);
+    if (steady) {
+      setHeight(h);
+      return;
+    }
     if (day === dayAtShown.current || (moving.current?.date === day && h > (heightNow.current ?? 0))) setHeight(h);
   };
 

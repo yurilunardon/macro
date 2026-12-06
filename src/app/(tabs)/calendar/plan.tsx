@@ -26,6 +26,7 @@ import { formatWeekdays } from '@/lib/calendar';
 import { addDays, formatShortDate, fromDateKey, weekOf, type DateKey } from '@/lib/dates';
 import { dayActivities, dayAgenda, supplementMoments, type AgendaItem, type PlanWeekInput } from '@/lib/plan-week';
 
+const ROW = 50;
 const NAMES = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
 
 /**
@@ -57,8 +58,29 @@ function usePlanWeek(monday: DateKey) {
       work: data.work,
       supplements: data.supplements,
     };
-    return { data, input };
-  }, [data]);
+    // The longest day of the week: every card is as tall, so what is below stays put (round 30).
+    const rows = Math.max(1, ...Array.from({ length: 7 }, (_, i) => dayAgenda(input, addDays(monday, i)).length));
+    return { data, input, rows };
+  }, [data, monday]);
+}
+
+/**
+ * How many rows the fullest day has, from four weeks back to five ahead: every card is made as
+ * tall, so the list under the days does not move as they slide (round 30).
+ */
+function usePlanRows(monday: DateKey): number {
+  const from = addDays(monday, -28);
+  const to = addDays(monday, 34);
+  const { data } = useLiveQuery(
+    `plan-rows:${monday}`,
+    async (database) => {
+      const [calendar, supplements, weighIn, work] = await Promise.all([getCalendar(database, from, to), getSupplements(database), getWeighInPlan(database), getWorkHours(database)]);
+      const input: PlanWeekInput = { types: calendar.types, plans: calendar.plans, records: calendar.records, dayNames: calendar.dayNames, weighIn, work, supplements };
+      return Math.max(1, ...Array.from({ length: 63 }, (_, i) => dayAgenda(input, addDays(from, i)).length));
+    },
+    ['calendar', 'settings', 'training'],
+  );
+  return data ?? 0;
 }
 
 /**
@@ -70,9 +92,10 @@ export default function PlanScreen() {
   const router = useRouter();
   const today = useToday();
   const scroll = useScrollTop();
-  const pager = useDayPager(today, null, scroll);
+  const pager = useDayPager(today, null, scroll, { steady: true });
   const { date } = pager;
   const colors = useActivityColors();
+  const rows = usePlanRows(weekOf(today)[0]);
 
   // The dots under the days of the week in sight: the colour of each day's first activity.
   const shown = usePlanWeek(weekOf(date)[0]);
@@ -122,7 +145,7 @@ export default function PlanScreen() {
         onChangeWeek={(direction) => pager.goTo(addDays(date, direction * 7))}
       />
 
-      <DayPager pager={pager} today={today} renderDay={(day, page) => <PlanDay date={day} onOpen={open} {...page} />} />
+      <DayPager pager={pager} today={today} renderDay={(day, page) => <PlanDay date={day} rows={rows} onOpen={open} {...page} />} />
 
       <PlanParts today={today} />
     </ScreenScroll>
@@ -130,7 +153,7 @@ export default function PlanScreen() {
 }
 
 /** One day of the plan: its card, everything in order of time, the same row for every thing. */
-const PlanDay = memo(function PlanDay({ date, onOpen, onReady }: { date: DateKey; onOpen: (item: AgendaItem) => void } & DayPageProps) {
+const PlanDay = memo(function PlanDay({ date, rows, onOpen, onReady }: { date: DateKey; rows: number; onOpen: (item: AgendaItem) => void } & DayPageProps) {
   const theme = useTheme();
   const colors = useActivityColors();
   const week = usePlanWeek(weekOf(date)[0]);
@@ -196,6 +219,7 @@ const PlanDay = memo(function PlanDay({ date, onOpen, onReady }: { date: DateKey
           );
         })
       )}
+      {week ? Array.from({ length: Math.max(0, Math.max(rows, week.rows) - Math.max(1, items.length)) }, (_, k) => <View key={k} style={styles.row} />) : null}
     </View>
   );
 });
@@ -267,8 +291,9 @@ const styles = StyleSheet.create({
   card: { padding: Spacing.lg, paddingBottom: Spacing.sm, gap: 2, borderRadius: Radius.lg, borderCurve: 'continuous' },
   cardHead: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm, marginBottom: Spacing.xs },
   cardTag: { maxWidth: '55%' },
-  empty: { paddingBottom: Spacing.sm },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, paddingVertical: 5 },
+  empty: { height: ROW, lineHeight: ROW },
+  // A fixed height, so a day of fewer rows can be made as tall as the longest.
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, height: ROW },
   badge: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   time: { width: 40 },
   list: { marginTop: Spacing.xl },
