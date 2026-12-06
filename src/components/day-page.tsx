@@ -11,7 +11,6 @@ import { recentFoodsScreen } from '@/db/screens';
 import { saveMealFromDiary } from '@/db/saved-meals';
 import { getDoseChanges, getDoseTimes, getSupplements, setDoseSkipped, setDoseTaken } from '@/db/supplements';
 import { Radius, Spacing } from '@/constants/theme';
-import { useActivityColors } from '@/hooks/use-activity-colors';
 import { useTheme } from '@/hooks/use-theme';
 import { addDays, daysBetween, formatDaySubtitle, formatDayTitle, formatLongDate, type DateKey } from '@/lib/dates';
 import { countLabel, formatKcal, formatNumber } from '@/lib/format';
@@ -33,9 +32,8 @@ import { Icon } from './icon';
 import { openCoach } from './coach-cards';
 import { MenuButton } from './menu-button';
 import { SMOOTH_MS } from './motion';
-import { GlowCard } from './glow-card';
-import { MacroBars, NUTRIENT_LABELS } from './nutrient-grid';
-import { CalorieRing, DayRings, useCountedNumber, useRingColor } from './progress';
+import { NUTRIENT_LABELS } from './nutrient-grid';
+import { ProgressBar, useCountedNumber } from './progress';
 import { confirmDestructive } from './prompt';
 import { SwipeToDelete } from './swipe-to-delete';
 import { toast } from './toast';
@@ -91,7 +89,6 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
   const db = useSQLiteContext();
   const router = useRouter();
   const theme = useTheme();
-  const activityColors = useActivityColors();
   const hidden = usePendingDeletes();
 
   const { data } = useLiveQuery(
@@ -166,8 +163,6 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
   const shownTotals = draining ? sumNutrients([]) : totals;
   // The day on screen moves slowly and evenly, its number counting along; only the ones kept ready beside it do not need to.
   const slowMs = draining ? CLEAR_MS : interactive ? SMOOTH_MS : undefined;
-  // What is left, beside the rings, in the calorie ring's colour at this point of the day.
-  const eatenColor = useRingColor(shownTotals.kcal, data?.plan.targets.kcal ?? 0);
   const targets = data?.plan.targets;
   // From today things are copied to tomorrow (to plan ahead), from any other day to today.
   const copyTarget = date === today ? { date: addDays(today, 1), label: 'domani' } : { date: today, label: 'oggi' };
@@ -394,76 +389,47 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
           </Pressable>
         ) : null}
 
-        {/* Straight on the page, as the rings in Fitness: what is left of the day comes first. */}
-        {data.plan.movement && targets ? (
-          // Round 26, option A: the day in rings one inside the other, as in Fitness (calories outside,
-          // the macros inside), what is left beside them, and the card lit by the food's green.
-          <GlowCard color={theme.accent} style={styles.budgetCard}>
-            <View style={styles.budgetRow}>
-              <DayRings
-                eaten={shownTotals.kcal}
-                target={targets.kcal}
-                macros={MACRO_KEYS.map((key) => ({ value: shownTotals[key], target: targets[key], color: theme[key] }))}
-                size={136}
-                slowMs={slowMs}
-              />
-              <View style={styles.budgetSide}>
-                <View>
-                  {/* Nothing eaten yet: the whole day ahead, in plain white, not the ring's alarm red. */}
-                  <AppText numeric numberOfLines={1} style={[styles.leftNumber, { color: shownTotals.kcal < 1 ? theme.text : eatenColor }]}>
-                    <CountedKcal value={Math.abs(targets.kcal - shownTotals.kcal)} ms={slowMs} />
-                  </AppText>
-                  <AppText variant="footnote" tone="textSecondary">
-                    {shownTotals.kcal < 1 ? 'kcal da mangiare' : shownTotals.kcal > targets.kcal ? 'kcal in più' : 'kcal rimaste'}
-                  </AppText>
-                </View>
-                <Pressable
-                  onPress={() => router.push({ pathname: '/day-calories', params: { date } })}
-                  accessibilityRole="button"
-                  accessibilityHint="Mostra da dove arrivano le calorie del giorno"
-                  hitSlop={4}
-                  style={({ pressed }) => [styles.budgetLine, pressed && styles.pressed]}>
-                  <AppText variant="footnote" tone="textSecondary" numeric>
-                    <CountedKcal value={shownTotals.kcal} ms={slowMs} />
-                    {` di ${formatKcal(targets.kcal)}`}
-                  </AppText>
-                  {data.plan.movement.total > 0 ? (
-                    <View style={[styles.moveChip, { backgroundColor: `${activityColors.pink}26` }]}>
-                      <AppText variant="caption" weight="700" numeric numberOfLines={1} style={{ color: activityColors.pink }}>
-                        {`+${formatKcal(data.plan.movement.total)} ${data.plan.movement.items.length === 1 ? data.plan.movement.items[0].label.toLowerCase() : 'movimento'}`}
-                      </AppText>
-                    </View>
-                  ) : null}
-                </Pressable>
-                <View style={styles.macroLines}>
-                  {MACRO_KEYS.map((key) => (
-                    <MacroLine
-                      key={key}
-                      label={NUTRIENT_LABELS[key]}
-                      color={theme[key]}
-                      value={shownTotals[key]}
-                      target={targets[key]}
-                      ms={slowMs}
-                      onPress={() => router.push({ pathname: '/nutrients', params: { date, key } })}
-                    />
-                  ))}
-                </View>
-              </View>
+        {/*
+          Round 32 B: only what was eaten against the day's goal, big, with one bar; under a line
+          the three macros in their colours. A grey card as the others: no glow, no "rimaste", the
+          movement inside the goal and in "Calorie di oggi", a tap on the calories.
+        */}
+        {targets ? (
+          <View style={[styles.budgetCard, { backgroundColor: theme.card }]}>
+            <Pressable
+              onPress={() => router.push({ pathname: '/day-calories', params: { date } })}
+              accessibilityRole="button"
+              accessibilityLabel={`Mangiate ${Math.round(shownTotals.kcal)} su ${targets.kcal} kcal`}
+              accessibilityHint="Mostra da dove arriva l’obiettivo di oggi"
+              style={({ pressed }) => [styles.budgetTop, pressed && styles.pressed]}>
+              <AppText variant="footnote" tone="textSecondary">
+                Mangiate
+              </AppText>
+              <AppText numeric numberOfLines={1}>
+                <AppText numeric style={styles.eatenNumber}>
+                  <CountedKcal value={shownTotals.kcal} ms={slowMs} />
+                </AppText>
+                <AppText variant="headline" tone="textSecondary" numeric style={styles.eatenGoal}>
+                  {` / ${formatKcal(targets.kcal)} kcal`}
+                </AppText>
+              </AppText>
+              <ProgressBar value={shownTotals.kcal} target={targets.kcal} color={over(shownTotals.kcal, targets.kcal) ? theme.warning : theme.accent} height={8} slowMs={slowMs} />
+            </Pressable>
+            <View style={[styles.macroRow, { borderTopColor: theme.separator }]}>
+              {MACRO_KEYS.map((key) => (
+                <MacroColumn
+                  key={key}
+                  label={NUTRIENT_LABELS[key]}
+                  color={theme[key]}
+                  value={shownTotals[key]}
+                  target={targets[key]}
+                  ms={slowMs}
+                  onPress={() => router.push({ pathname: '/nutrients', params: { date, key } })}
+                />
+              ))}
             </View>
-          </GlowCard>
-        ) : (
-          <View style={styles.summary}>
-            <CalorieRing eaten={shownTotals.kcal} target={targets?.kcal ?? 0} slowMs={slowMs} />
-            {targets ? (
-              <MacroBars
-                totals={shownTotals}
-                targets={targets}
-                slowMs={slowMs}
-                onPress={(key) => router.push({ pathname: '/nutrients', params: { date, key } })}
-              />
-            ) : null}
           </View>
-        )}
+        ) : null}
 
         {/*
           Each meal is one block, as in MyFitnessPal and FoodNoms: its name and calories at the
@@ -722,26 +688,35 @@ function DoseTick({ done }: { done: boolean }) {
 
 const MACRO_KEYS = ['protein', 'carbs', 'fat'] as const;
 
-/** A macro beside the rings: its name in its ring's colour, eaten / goal. Opens its foods. */
-function MacroLine({ label, color, value, target, ms, onPress }: { label: string; color: string; value: number; target: number; ms?: number; onPress: () => void }) {
+/** Past the goal by more than a twentieth: the bar turns orange. */
+function over(value: number, target: number): boolean {
+  return target > 0 && value > target * 1.05;
+}
+
+/** A macro under the calories: its name in its colour, eaten / goal, a thin bar. Opens its foods. */
+function MacroColumn({ label, color, value, target, ms, onPress }: { label: string; color: string; value: number; target: number; ms?: number; onPress: () => void }) {
+  const theme = useTheme();
   const counted = useCountedNumber(value, ms);
   return (
     <Pressable
       onPress={onPress}
-      hitSlop={{ top: 3, bottom: 3 }}
+      hitSlop={{ top: 6, bottom: 6 }}
       accessibilityRole="button"
       accessibilityLabel={`${label}: ${Math.round(value)} su ${target} grammi`}
       accessibilityHint="Mostra da quali alimenti arrivano"
-      style={({ pressed }) => [styles.macroLine, pressed && styles.pressed]}>
-      <AppText variant="footnote" weight="700" numberOfLines={1} style={[styles.flex, { color }]}>
+      style={({ pressed }) => [styles.macroColumn, pressed && styles.pressed]}>
+      <AppText variant="footnote" weight="600" numberOfLines={1} style={{ color }}>
         {label}
       </AppText>
-      <AppText variant="footnote" weight="700" numeric>
-        {counted}
+      <AppText variant="subhead" numeric numberOfLines={1}>
+        <AppText variant="subhead" weight="700" numeric>
+          {counted}
+        </AppText>
+        <AppText variant="footnote" tone="textSecondary" numeric>
+          {` / ${target} g`}
+        </AppText>
       </AppText>
-      <AppText variant="footnote" tone="textSecondary" numeric>
-        {` / ${target} g`}
-      </AppText>
+      <ProgressBar value={value} target={target} color={over(value, target) ? theme.warning : color} height={4} slowMs={ms} />
     </Pressable>
   );
 }
@@ -783,16 +758,12 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingTop: Spacing.md, paddingBottom: Spacing.sm, minHeight: 64 },
   banner: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.md },
-  summary: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm },
-  budgetCard: { padding: Spacing.lg, marginBottom: Spacing.sm },
-  budgetRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
-  // Not flex 1 inside a column: on the phone that made blocks zero tall. Here the row gives the width.
-  budgetSide: { flex: 1, gap: Spacing.sm },
-  leftNumber: { fontSize: 32, lineHeight: 36, fontWeight: '800', letterSpacing: -0.6 },
-  budgetLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  moveChip: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: Radius.pill },
-  macroLines: { gap: 3 },
-  macroLine: { flexDirection: 'row', alignItems: 'baseline' },
+  budgetCard: { padding: Spacing.lg, paddingTop: Spacing.md, marginBottom: Spacing.sm, gap: Spacing.md, borderRadius: Radius.lg, borderCurve: 'continuous' },
+  budgetTop: { gap: Spacing.xs + 2 },
+  eatenNumber: { fontSize: 38, lineHeight: 44, fontWeight: '800', letterSpacing: -0.8 },
+  eatenGoal: { fontWeight: '400' },
+  macroRow: { flexDirection: 'row', gap: Spacing.md + 2, paddingTop: Spacing.md, borderTopWidth: StyleSheet.hairlineWidth },
+  macroColumn: { flex: 1, gap: 5 },
   meal: { marginTop: Spacing.lg },
   mealHeader: {
     flexDirection: 'row',
