@@ -10,7 +10,7 @@ import { useTheme } from '@/hooks/use-theme';
  * top corner, always the same, fading well before the middle. Green for food, the day's colour for
  * a workout. The colours that say how things go (red, orange, green) stay on rings and numbers.
  */
-export function GlowCard({ color, style, children }: { color: string; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+export function GlowCard({ color, strength = 1, style, children }: { color: string; strength?: number; style?: StyleProp<ViewStyle>; children: ReactNode }) {
   const theme = useTheme();
   const id = `glow-${useId().replace(/:/g, '')}`;
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
@@ -26,8 +26,8 @@ export function GlowCard({ color, style, children }: { color: string; style?: St
         <Svg width={size.width} height={size.height} style={StyleSheet.absoluteFill} pointerEvents="none">
           <Defs>
             <RadialGradient id={id} cx="0" cy="0" fx="0" fy="0" rx={size.width * 1.2} ry={size.height * 0.9} gradientUnits="userSpaceOnUse">
-              <Stop offset="0" stopColor={color} stopOpacity={0.2} />
-              <Stop offset="0.4" stopColor={color} stopOpacity={0.07} />
+              <Stop offset="0" stopColor={color} stopOpacity={0.2 * strength} />
+              <Stop offset="0.4" stopColor={color} stopOpacity={0.07 * strength} />
               <Stop offset="0.7" stopColor={color} stopOpacity={0} />
             </RadialGradient>
           </Defs>

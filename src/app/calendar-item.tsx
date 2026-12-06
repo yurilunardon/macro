@@ -14,6 +14,7 @@ import { Spacing } from '@/constants/theme';
 import { setOccurrenceDay, setPlanDay, skipOccurrence, deleteActivity } from '@/db/calendar';
 import { getFeed } from '@/db/feed';
 import { useLiveQuery } from '@/db/live';
+import { supplementSeed } from '@/hooks/supplement-seed';
 import { getPrograms } from '@/db/programs';
 import { setDoseSkipped, setDoseTaken } from '@/db/supplements';
 import { useDayPlan } from '@/hooks/use-day-plan';
@@ -200,7 +201,7 @@ function EntryBody({ entry, date, today }: { entry: DayEntry; date: DateKey; tod
         <Row title="Ogni quanto" detail={formatSchedule(s)} chevron={false} />
         {s.note ? <Row title={s.note} chevron={false} /> : null}
         {!entry.done ? <Row title={entry.skipped ? 'Rimetti in programma' : 'Salta'} chevron={false} onPress={() => void skip()} /> : null}
-        <Row title="Modifica" onPress={() => { router.back(); setTimeout(() => router.push({ pathname: '/supplement', params: { id: s.id } }), SHEET_GONE_MS); }} />
+        <Row title="Modifica" onPress={() => { supplementSeed.set(s); router.back(); setTimeout(() => router.push({ pathname: '/supplement', params: { id: s.id } }), SHEET_GONE_MS); }} />
       </ListGroup>
     </>
   );

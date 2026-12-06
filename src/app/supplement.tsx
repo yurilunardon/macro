@@ -17,6 +17,7 @@ import { toast } from '@/components/toast';
 import { WeekdayPicker } from '@/components/weekday-picker';
 import { Spacing } from '@/constants/theme';
 import { useLiveQuery } from '@/db/live';
+import { supplementSeed } from '@/hooks/supplement-seed';
 import {
   addPurchase,
   addSupplement,
@@ -53,10 +54,10 @@ export default function SupplementScreen() {
   const db = useSQLiteContext();
   const theme = useTheme();
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const [supplement, setSupplement] = useState<Supplement | null | undefined>(id ? undefined : null);
+  const [supplement, setSupplement] = useState<Supplement | null | undefined>(() => (id ? supplementSeed.get(Number(id)) : null));
 
   useEffect(() => {
-    if (!id) return;
+    if (!id || supplement?.id === Number(id)) return;
     let cancelled = false;
     void getSupplement(db, Number(id)).then((s) => {
       if (!cancelled) setSupplement(s);
@@ -64,7 +65,7 @@ export default function SupplementScreen() {
     return () => {
       cancelled = true;
     };
-  }, [db, id]);
+  }, [db, id, supplement]);
 
   if (supplement === undefined) {
     return (

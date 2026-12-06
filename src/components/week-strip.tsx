@@ -35,13 +35,15 @@ type WeekStripProps = {
   progress?: ReadonlyMap<DateKey, DayProgress>;
   /** Each new value makes the selected day's circle beat once, to show where it is. */
   pulse?: number;
+  /** A dot under a day, in this colour (the plan: the day's first activity). */
+  dots?: ReadonlyMap<DateKey, string>;
 };
 
 /**
  * The week of the selected day, Monday to Sunday, as in Calendar: the selected day in a filled
  * circle (green when it is today) and under each a bar of how far along it is.
  */
-export function WeekStrip({ selected, today, onSelect, onChangeWeek, progress, pulse = 0 }: WeekStripProps) {
+export function WeekStrip({ selected, today, onSelect, onChangeWeek, progress, pulse = 0, dots }: WeekStripProps) {
   const theme = useTheme();
   const days = weekOf(selected);
 
@@ -111,6 +113,7 @@ export function WeekStrip({ selected, today, onSelect, onChangeWeek, progress, p
                   </AppText>
                 </View>
                 {progress ? <DayBar progress={bar?.progress ?? 0} slowMs={bar?.slowMs} /> : null}
+                {dots ? <View style={[styles.dot, { backgroundColor: dots.get(day) ?? 'transparent' }]} /> : null}
               </Pressable>
             );
           })}
@@ -183,6 +186,7 @@ const styles = StyleSheet.create({
   slot: { width: CIRCLE, height: CIRCLE, alignItems: 'center', justifyContent: 'center' },
   circle: { ...StyleSheet.absoluteFill, borderRadius: CIRCLE / 2 },
   bar: { width: BAR_WIDTH, height: 4, borderRadius: 2, overflow: 'hidden' },
+  dot: { width: 5, height: 5, borderRadius: 2.5 },
   barFill: { width: BAR_WIDTH, height: '100%', borderRadius: 2 },
   number: { fontSize: 17, lineHeight: 22, fontWeight: '600', fontVariant: ['tabular-nums'] },
 });

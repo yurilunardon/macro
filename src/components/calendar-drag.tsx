@@ -113,6 +113,8 @@ export function useCalendarDrag({
   const weekEnd = useSharedValue(0);
 
   const lift = useRef<Lift | null>(null);
+  const movedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(movedTimer.current), []);
   const origin = useRef<{ date: DateKey; minute: number } | null>(null);
 
   /** What stops a block being let go here, as volleyball comes first. */
@@ -339,8 +341,15 @@ export function useCalendarDrag({
       }
       return;
     }
-    const moved = target !== origin.current?.date || start !== block.start;
-    if (moved) void moveBlock(block, target, start);
+    const from = origin.current?.date ?? day;
+    const moved = target !== from || start !== block.start;
+    if (moved) {
+      // Drawn where it was let go at once; the day lets it go once it has read it there.
+      calendarDrag.set({ moved: { date: from, key: block.key, to: target, start } });
+      clearTimeout(movedTimer.current);
+      movedTimer.current = setTimeout(() => calendarDrag.set({ moved: null }), 4000);
+      void moveBlock(block, target, start).catch(() => calendarDrag.set({ moved: null }));
+    }
     else if (block.item?.kind === 'activity') calendarDrag.set({ selected: { date: day, key: block.key } });
     clear();
   };

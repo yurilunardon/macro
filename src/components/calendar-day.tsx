@@ -21,7 +21,7 @@ import { formatNumber } from '@/lib/format';
 import { addMinutes, clockOf, isoAt, type DayEntry } from '@/lib/plan';
 import { formatDose } from '@/lib/supplements';
 import { minutesOfClock } from '@/lib/week-layout';
-import { calendarDrag, dayLayouts, useDraftOn, useLiftedKey, useSelectedKey, type DayBlock } from '@/services/calendar-drag';
+import { calendarDrag, dayLayouts, useDraftOn, useLiftedKey, useMovedOn, useSelectedKey, type DayBlock } from '@/services/calendar-drag';
 import { haptics } from '@/services/haptics';
 import { openAgendaItem } from '@/services/open-agenda-item';
 import { useWorkoutStarting } from '@/services/start-workout';
@@ -80,6 +80,7 @@ export const CalendarDay = memo(function CalendarDay({ date, today, onReady }: {
   const lifted = useLiftedKey(date);
   const selected = useSelectedKey(date);
   const draft = useDraftOn(date);
+  const moved = useMovedOn(date);
 
   const { ready } = plan;
   useEffect(() => {
@@ -99,7 +100,7 @@ export const CalendarDay = memo(function CalendarDay({ date, today, onReady }: {
   }
 
   const width = windowWidth - Spacing.lg * 2 - GUTTER;
-  const { blocks, firstHour } = useMemo(() => {
+  const { blocks, firstHour, landed } = useMemo(() => {
     const list: DayBlock[] = [];
     for (const item of plan.items) {
       const block = itemBlock(item, plan.types, gymTypeId, dayNames ?? new Map(), colors);
@@ -110,9 +111,16 @@ export const CalendarDay = memo(function CalendarDay({ date, today, onReady }: {
       const entry: DayEntry = tick && tick.from === stored.done && stored.kind === 'supplement' ? { ...stored, done: tick.done, takenAt: tick.done ? tick.at : null, at: tick.done ? (date === today ? clockOf(tick.at) : stored.planned) : stored.planned } : stored;
       list.push(entryBlock(entry, colors));
     }
-    const first = firstHourFor(list.map((b) => b.start));
-    return { blocks: placeBlocks(list, first, width), firstHour: first };
-  }, [plan.items, plan.entries, plan.types, gymTypeId, dayNames, colors, ticks, width, date, today]);
+    // A block just let go: where it went, until the stored day says so too.
+    const stored = moved ? list.find((b) => b.key === moved.key) : undefined;
+    const landed = moved !== null && (stored === undefined || (moved.to === date && stored.start === moved.start));
+    const shown = moved && !landed ? list.flatMap((b) => (b.key !== moved.key ? [b] : moved.to === date ? [{ ...b, start: moved.start }] : [])) : list;
+    const first = firstHourFor(shown.map((b) => b.start));
+    return { blocks: placeBlocks(shown, first, width), firstHour: first, landed };
+  }, [plan.items, plan.entries, plan.types, gymTypeId, dayNames, colors, ticks, width, date, today, moved]);
+  useEffect(() => {
+    if (landed) calendarDrag.set({ moved: null });
+  }, [landed]);
 
   // What is under a finger is told by the drag, above the pages, from here.
   const grid = useRef<ComponentRef<typeof View>>(null);

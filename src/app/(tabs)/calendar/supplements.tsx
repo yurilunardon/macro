@@ -11,6 +11,7 @@ import { SupplementRecapRow } from '@/components/supplement-recap-row';
 import { SwipeToDelete } from '@/components/swipe-to-delete';
 import { Spacing } from '@/constants/theme';
 import { useLiveQuery } from '@/db/live';
+import { supplementSeed } from '@/hooks/supplement-seed';
 import { deleteSupplement, getSupplements, getSupplementStock } from '@/db/supplements';
 import { useToday } from '@/hooks/use-today';
 import { formatDose, formatEuro, formatSchedule, supplementSymbol } from '@/lib/supplements';
@@ -75,7 +76,10 @@ export default function SupplementsScreen() {
                         </AppText>
                       ) : undefined
                     }
-                    onPress={() => router.push({ pathname: '/supplement', params: { id: s.id } })}
+                    onPress={() => {
+                      supplementSeed.set(s);
+                      router.push({ pathname: '/supplement', params: { id: s.id } });
+                    }}
                   />
                 </SwipeToDelete>
               );

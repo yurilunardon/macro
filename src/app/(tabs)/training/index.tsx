@@ -296,9 +296,9 @@ function TrainingLine({ rows, days, details, past, today, canStart, names, onOpe
                 ) : row.kind === 'next' ? (
                   <View style={[styles.dotCurrent, { borderColor: color ?? theme.accent, backgroundColor: theme.background }]} />
                 ) : row.kind === 'past' ? (
-                  // Done: the tick is on the line, so the row only has to say when; grey, as the past is.
-                  <View style={[styles.dotDone, { backgroundColor: theme.textTertiary }]}>
-                    <Icon name="checkmark" size={11} weight="bold" color={theme.background} />
+                  // Done: a full tick on the line, plain as done (round 30: grey looked not done).
+                  <View style={[styles.dotDone, { backgroundColor: theme.accent }]}>
+                    <Icon name="checkmark" size={11} weight="bold" color={theme.onAccent} />
                   </View>
                 ) : (
                   <View style={[styles.dot, { backgroundColor: color ?? theme.separator }]} />
@@ -350,8 +350,8 @@ function TrainingLine({ rows, days, details, past, today, canStart, names, onOpe
 function DayCardFrame({ glow, tint, active, children }: { glow: string | null; tint: string | null; active: boolean; children: ReactNode }) {
   const theme = useTheme();
   if (glow) return <GlowCard color={glow}>{children}</GlowCard>;
-  // The one after the next: a stripe of its colour on the left.
-  if (tint) return <View style={[styles.dayCard, styles.tinted, { backgroundColor: theme.card, borderLeftColor: tint }]}>{children}</View>;
+  // The one after the next: lit as the next, more softly (round 30).
+  if (tint) return <GlowCard color={tint} strength={0.6}>{children}</GlowCard>;
   return <View style={[styles.dayCard, { backgroundColor: active ? theme.accentSoft : theme.card }]}>{children}</View>;
 }
 
@@ -417,12 +417,15 @@ function PastDay({
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityLabel={`${workout.name}, fatto ${when.toLowerCase()}`}
-        style={({ pressed }) => [styles.dayHead, !open && styles.done, pressed && { backgroundColor: theme.cardPressed }]}>
+        style={({ pressed }) => [styles.dayHead, pressed && { backgroundColor: theme.cardPressed }]}>
         <View style={styles.flex}>
           <AppText variant="caption" weight="600" tone="textSecondary" numberOfLines={1}>
             {when.toUpperCase()}
           </AppText>
-          <AppText numberOfLines={1}>{workout.name}</AppText>
+          {/* Folded, the name a step quieter than the days to come; the card stays whole, to open. */}
+          <AppText numberOfLines={1} tone={open ? undefined : 'textSecondary'}>
+            {workout.name}
+          </AppText>
         </View>
         <FoldChevron open={open} />
       </Pressable>
@@ -650,8 +653,6 @@ const styles = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
   dotCurrent: { width: 14, height: 14, borderRadius: 7, borderWidth: 3 },
   dayCard: { borderRadius: Radius.lg, borderCurve: 'continuous', overflow: 'hidden' },
-  tinted: { borderLeftWidth: 4 },
-  done: { opacity: 0.5 },
   dayHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 58, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm + 2 },
   activeDay: { gap: Spacing.md, padding: Spacing.lg },
   dayOpen: { gap: Spacing.md, paddingHorizontal: Spacing.lg, paddingBottom: Spacing.lg },

@@ -35,9 +35,14 @@ type DragState = {
   selected: { date: DateKey; key: string } | null;
   /** The day a lifted block is over, in the month or the week. */
   hover: DateKey | null;
+  /**
+   * A block just let go, drawn where it went until the database has it there: without it, it came
+   * back to where it was for a moment and then jumped (round 30).
+   */
+  moved: { date: DateKey; key: string; to: DateKey; start: number } | null;
 };
 
-let state: DragState = { lifted: null, draft: null, selected: null, hover: null };
+let state: DragState = { lifted: null, draft: null, selected: null, hover: null, moved: null };
 let droppedAt = 0;
 const listeners = new Set<() => void>();
 
@@ -63,6 +68,10 @@ export const calendarDrag = {
 
 export function useLiftedKey(date: DateKey): string | null {
   return useSyncExternalStore(subscribe, () => (state.lifted?.date === date ? state.lifted.key : null));
+}
+
+export function useMovedOn(date: DateKey): DragState['moved'] {
+  return useSyncExternalStore(subscribe, () => (state.moved?.date === date ? state.moved : null));
 }
 
 export function useSelectedKey(date: DateKey): string | null {
