@@ -13,6 +13,7 @@ import Animated, {
 
 import { AppText } from '@/components/app-text';
 import { Button } from '@/components/button';
+import { toast } from '@/components/toast';
 import { ActionRow, ListGroup, Row, SectionFooter, SectionTitle } from '@/components/card';
 import { DayIconButton } from '@/components/day-badge';
 import { editButton } from '@/components/edit-button';
@@ -28,7 +29,7 @@ import { getMuscleSuggestions, getProgramCheck } from '@/db/program-check';
 import { useLiveQuery } from '@/db/live';
 import { addWarmUp } from '@/db/exercise-picks';
 import { dayScreen } from '@/db/screens';
-import { deleteDay, removeDayExercise, setDayIcon, renameDay, reorderDayExercises, type PlannedExercise } from '@/db/programs';
+import { deleteDay, getNextDay, removeDayExercise, renameDay, reorderDayExercises, setDayIcon, setNextDay, type PlannedExercise } from '@/db/programs';
 import { useExerciseNames } from '@/hooks/use-exercise-names';
 import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
@@ -79,6 +80,7 @@ export default function DayScreen() {
   const highlight = Number(params.highlight);
   const screen = dayScreen(id);
   const { data } = useLiveQuery(screen.key, screen.query, screen.topics);
+  const { data: next } = useLiveQuery('day-next', getNextDay, ['training', 'settings']);
   const hidden = usePendingDeletes();
   // "Modifica", as in the workout and in Clock: rows get a red ⊖ and a ≡ handle to drag.
   const [editing, setEditing] = useState(false);
@@ -169,6 +171,17 @@ export default function DayScreen() {
       {!active && exercises.length > 0 ? (
         <View style={[styles.start, editing && styles.dimmed]} pointerEvents={editing ? 'none' : 'auto'}>
           <Button title="Inizia allenamento" onPress={() => void startAndOpenWorkout(db, router, day.id, day.name)} />
+          {/* The rotation goes on from the day picked here (round 33: it began from the first). */}
+          {next && next.program.id === day.programId && next.day.id !== day.id ? (
+            <Button
+              title="Fallo come prossimo"
+              variant="plain"
+              onPress={() => {
+                haptics.success();
+                void setNextDay(db, day.id).then(() => toast.show(`Prossimo: ${day.name}`, 'checkmark.circle.fill'));
+              }}
+            />
+          ) : null}
         </View>
       ) : null}
 

@@ -57,7 +57,7 @@ export async function seedSampleData(db: SQLiteDatabase): Promise<void> {
     ],
   });
 
-  await createProgramFromTemplate(db, PROGRAM_TEMPLATES[0]);
+  await createProgramFromTemplate(db, PROGRAM_TEMPLATES.find((t) => t.key === 'ppl') ?? PROGRAM_TEMPLATES[0]);
   const push = (await getPrograms(db))[0].days[0];
   const past = await startWorkout(db, { dayId: push.id, now: new Date(Date.now() - 2 * 86_400_000) });
   const pastWorkout = await getWorkout(db, past);
