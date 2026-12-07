@@ -45,7 +45,7 @@ export default function SupplementsScreen() {
           <ActivityBadge symbol="pills.fill" color="indigo" size={44} />
           <AppText variant="title2">I tuoi integratori</AppText>
           <AppText variant="subhead" tone="textSecondary">
-            Creatina, omega 3, vitamine, proteine: ogni giorno li spunti nel calendario e sai quanto spendi e quando finiscono.
+            Creatina, omega 3, vitamine, proteine: ogni giorno li spunti nel calendario e sai quanto spendi.
           </AppText>
           <View style={styles.button}>
             <Button title="Aggiungi integratore" onPress={() => router.push('/supplement')} />
@@ -87,8 +87,8 @@ export default function SupplementsScreen() {
           </ListGroup>
           <SectionFooter>
             {monthly > 0
-              ? `Circa ${formatEuro(monthly)} al mese, ai prezzi delle confezioni. I giorni sono quelli che restano con le scorte.`
-              : 'Con quantità e prezzo della confezione vedi quanto spendi al mese e quando finiscono.'}
+              ? `Circa ${formatEuro(monthly)} al mese, ai prezzi delle confezioni in uso.`
+              : 'Con quantità e prezzo della confezione vedi quanto spendi al mese.'}
           </SectionFooter>
 
           <SectionTitle>Se non li hai presi</SectionTitle>

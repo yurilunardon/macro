@@ -11,8 +11,10 @@ import {
   recentWindow,
   stockLeft,
   type DoseChange,
+  doseCostOn,
   type Purchase,
   type Supplement,
+  type SupplementPackage,
 } from '@/lib/supplements';
 
 import { logEntryForDose, removeEntryForDose } from './links';
@@ -138,11 +140,72 @@ export async function addSupplement(db: SQLiteDatabase, input: SupplementInput, 
     today,
     new Date().toISOString(),
   );
+  await keepPackage(db, result.lastInsertRowId, input.packageAmount, input.packagePrice, today);
   notifyChange('calendar');
   return result.lastInsertRowId;
 }
 
-export async function updateSupplement(db: SQLiteDatabase, id: number, input: SupplementInput): Promise<void> {
+/**
+ * The package written in the supplement, kept in its history from `today` when it is new: a
+ * change made the same day corrects that day's package instead of adding one.
+ */
+async function keepPackage(db: SQLiteDatabase, id: number, amount: number | null, price: number | null, today: DateKey): Promise<void> {
+  if (amount === null || amount <= 0 || price === null || price < 0) return;
+  const latest = await db.getFirstAsync<{ amount: number; price: number }>(
+    'SELECT amount, price FROM supplement_packages WHERE supplement_id = ? ORDER BY from_date DESC LIMIT 1',
+    id,
+  );
+  if (latest && latest.amount === amount && latest.price === price) return;
+  await db.runAsync(
+    `INSERT INTO supplement_packages (supplement_id, from_date, amount, price) VALUES (?, ?, ?, ?)
+     ON CONFLICT (supplement_id, from_date) DO UPDATE SET amount = excluded.amount, price = excluded.price`,
+    id,
+    today,
+    amount,
+    price,
+  );
+}
+
+type PackageRow = { supplement_id: number; from_date: string; amount: number; price: number };
+
+function packageFromRow(row: PackageRow): SupplementPackage {
+  return { supplementId: row.supplement_id, from: row.from_date, amount: row.amount, price: row.price };
+}
+
+/** The packages of one supplement, or of all, oldest first. */
+export async function getPackages(db: SQLiteDatabase, supplementId?: number): Promise<SupplementPackage[]> {
+  const rows =
+    supplementId === undefined
+      ? await db.getAllAsync<PackageRow>('SELECT * FROM supplement_packages ORDER BY supplement_id, from_date')
+      : await db.getAllAsync<PackageRow>('SELECT * FROM supplement_packages WHERE supplement_id = ? ORDER BY from_date', supplementId);
+  return rows.map(packageFromRow);
+}
+
+export type Spending = { spent: number; doses: number };
+
+/**
+ * What the doses ticked from `from` to `to` cost, each at the price of the package in use that
+ * day; by supplement. Doses of one without a package count, at nothing.
+ */
+export async function getSpending(db: SQLiteDatabase, from: DateKey, to: DateKey): Promise<Map<number, Spending>> {
+  const [doses, packages, supplements] = await Promise.all([
+    db.getAllAsync<{ supplement_id: number; date: string }>('SELECT supplement_id, date FROM supplement_doses WHERE date BETWEEN ? AND ?', from, to),
+    getPackages(db),
+    db.getAllAsync<{ id: number; dose: number }>('SELECT id, dose FROM supplements'),
+  ]);
+  const doseOf = new Map(supplements.map((x) => [x.id, x.dose]));
+  const out = new Map<number, Spending>();
+  for (const d of doses) {
+    const own = packages.filter((p) => p.supplementId === d.supplement_id);
+    const cost = doseCostOn({ dose: doseOf.get(d.supplement_id) ?? 0 }, own, d.date) ?? 0;
+    const now = out.get(d.supplement_id) ?? { spent: 0, doses: 0 };
+    out.set(d.supplement_id, { spent: now.spent + cost, doses: now.doses + 1 });
+  }
+  return out;
+}
+
+/** `today`: a new package written here is in use from that day. */
+export async function updateSupplement(db: SQLiteDatabase, id: number, input: SupplementInput, today: DateKey): Promise<void> {
   await db.runAsync(
     `UPDATE supplements SET name = ?, dose = ?, unit = ?, times_per_day = ?, schedule = ?, weekdays = ?, times = ?,
        every_days = ?, once_on = ?, remind = ?, contents = ?, note = ?, package_amount = ?, package_price = ? WHERE id = ?`,
@@ -162,6 +225,7 @@ export async function updateSupplement(db: SQLiteDatabase, id: number, input: Su
     input.packagePrice,
     id,
   );
+  await keepPackage(db, id, input.packageAmount, input.packagePrice, today);
   notifyChange('calendar');
 }
 

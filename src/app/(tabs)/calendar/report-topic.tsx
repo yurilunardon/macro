@@ -199,7 +199,7 @@ export default function ReportTopicScreen() {
             })}
             <Row title="Speso" chevron={false} detail={`${formatEuro(r.supplements.spent)} (${before}: ${formatEuro(r.supplements.spentBefore)})`} />
           </ListGroup>
-          <SectionFooter>Le dosi contano dai giorni in cui erano previste, l’ora da quando le hai spuntate; la spesa dalle confezioni comprate.</SectionFooter>
+          <SectionFooter>Le dosi contano dai giorni in cui erano previste, l’ora da quando le hai spuntate; la spesa dalle dosi prese, ognuna al prezzo della confezione in uso quel giorno.</SectionFooter>
         </>
       ) : null}
     </ScreenScroll>

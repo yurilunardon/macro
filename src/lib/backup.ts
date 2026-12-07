@@ -12,7 +12,7 @@ export const BACKUP_APP = 'macro';
  * symbol of a program day, 11 the times of the supplements and the matches of a published calendar.
  * Older files are still accepted.
  */
-export const BACKUP_VERSION = 11;
+export const BACKUP_VERSION = 12;
 
 export type FoodRow = {
   id: number;
@@ -237,6 +237,7 @@ export type SupplementRow = {
 export type SupplementDoseRow = { supplement_id: number; date: string; dose_index: number; taken_at: string };
 export type SupplementDayRow = { supplement_id: number; date: string; dose_index: number; time: string | null; skipped: number | null };
 export type SupplementPurchaseRow = { id: number; supplement_id: number; date: string; amount: number; price: number; created_at: string };
+export type SupplementPackageRow = { supplement_id: number; from_date: string; amount: number; price: number };
 
 export type BackupData = {
   app: typeof BACKUP_APP;
@@ -266,6 +267,8 @@ export type BackupData = {
   supplement_doses: SupplementDoseRow[];
   supplement_day: SupplementDayRow[];
   supplement_purchases: SupplementPurchaseRow[];
+  /** From version 12; an older backup gets them from its supplements' packages. */
+  supplement_packages: SupplementPackageRow[];
 };
 
 export class BackupFormatError extends Error {}
@@ -525,6 +528,12 @@ const SUPPLEMENT_PURCHASE_COLUMNS: Record<keyof SupplementPurchaseRow, Check> = 
   price: 'number',
   created_at: 'string',
 };
+const SUPPLEMENT_PACKAGE_COLUMNS: Record<keyof SupplementPackageRow, Check> = {
+  supplement_id: 'number',
+  from_date: 'string',
+  amount: 'number',
+  price: 'number',
+};
 
 /** Settings of features that were removed: water (before version 3) and fasting (version 4). */
 const OBSOLETE_SETTINGS = new Set(['waterGoalMl', 'fasting']);
@@ -594,6 +603,7 @@ export function parseBackup(json: unknown): BackupData {
     supplement_doses: readRows<SupplementDoseRow>(data, 'supplement_doses', SUPPLEMENT_DOSE_COLUMNS, 7),
     supplement_day: readRows<SupplementDayRow>(data, 'supplement_day', SUPPLEMENT_DAY_COLUMNS, 11),
     supplement_purchases: readRows<SupplementPurchaseRow>(data, 'supplement_purchases', SUPPLEMENT_PURCHASE_COLUMNS, 7),
+    supplement_packages: readRows<SupplementPackageRow>(data, 'supplement_packages', SUPPLEMENT_PACKAGE_COLUMNS, 12),
   };
   for (const row of [...backup.entries, ...backup.weights, ...backup.day_types, ...backup.measurements]) {
     if (!isDateKey(row.date)) throw new BackupFormatError(`Data non valida nel backup: ${row.date}`);
@@ -645,12 +655,14 @@ export function parseBackup(json: unknown): BackupData {
   backup.supplement_doses = backup.supplement_doses.filter((d) => supplementIds.has(d.supplement_id));
   backup.supplement_day = backup.supplement_day.filter((d) => supplementIds.has(d.supplement_id));
   backup.supplement_purchases = backup.supplement_purchases.filter((p) => supplementIds.has(p.supplement_id));
+  backup.supplement_packages = backup.supplement_packages.filter((p) => supplementIds.has(p.supplement_id));
   const dated = [
     ...backup.activity_plans.flatMap((p) => (p.end_date === null ? [p.start_date] : [p.start_date, p.end_date])),
     ...backup.activities.map((a) => a.date),
     ...backup.supplements.map((s) => s.started_on),
     ...backup.supplement_doses.map((d) => d.date),
     ...backup.supplement_purchases.map((p) => p.date),
+    ...backup.supplement_packages.map((p) => p.from_date),
   ];
   for (const date of dated) {
     if (!isDateKey(date)) throw new BackupFormatError(`Data non valida nel backup: ${date}`);

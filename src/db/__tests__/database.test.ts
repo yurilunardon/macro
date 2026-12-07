@@ -129,6 +129,7 @@ describe('migrations', () => {
       'settings',
       'supplement_day',
       'supplement_doses',
+      'supplement_packages',
       'supplement_purchases',
       'supplements',
       'weights',

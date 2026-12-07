@@ -2,7 +2,7 @@ import { getWeightsSince } from '@/db/body';
 import { getDayPlans } from '@/db/days';
 import { getDailyTotals } from '@/db/entries';
 import { useLiveQuery } from '@/db/live';
-import { getDoseTicks, getDosesTaken, getPurchasesBetween, getSupplements } from '@/db/supplements';
+import { getDoseTicks, getDosesTaken, getSpending, getSupplements } from '@/db/supplements';
 import type { WorkoutSummary } from '@/db/workouts';
 import { useAgenda } from '@/hooks/use-agenda';
 import { busyDates, summarizeActivity, type AgendaItem } from '@/lib/calendar';
@@ -39,15 +39,15 @@ export function useReport(period: Period, anchor: DateKey, today: DateKey, histo
       const dates = cmp.now.from <= cmp.now.to ? daysFrom(cmp.now.from, cmp.now.to) : [];
       const datesBefore = daysFrom(cmp.before.from, cmp.before.to);
       const all = [...datesBefore, ...dates];
-      const [totals, plans, weights, supplements, doses, dosesBefore, purchases, purchasesBefore, ticks] = await Promise.all([
+      const [totals, plans, weights, supplements, doses, dosesBefore, spending, spendingBefore, ticks] = await Promise.all([
         getDailyTotals(database, cmp.before.from, cmp.now.to),
         getDayPlans(database, all),
         getWeightsSince(database, cmp.before.from),
         getSupplements(database, { archived: true }),
         getDosesTaken(database, cmp.now.from, cmp.now.to),
         getDosesTaken(database, cmp.before.from, cmp.before.to),
-        getPurchasesBetween(database, cmp.now.from, cmp.now.to),
-        getPurchasesBetween(database, cmp.before.from, cmp.before.to),
+        getSpending(database, cmp.now.from, cmp.now.to),
+        getSpending(database, cmp.before.from, cmp.before.to),
         getDoseTicks(database, cmp.now.from, cmp.now.to),
       ]);
       const eaten = new Map(totals.map((t) => [t.date, t]));
@@ -65,8 +65,8 @@ export function useReport(period: Period, anchor: DateKey, today: DateKey, histo
         supplements,
         doses,
         dosesBefore,
-        purchases,
-        purchasesBefore,
+        spending,
+        spendingBefore,
         ticks,
       };
     },
@@ -98,7 +98,7 @@ export function useReport(period: Period, anchor: DateKey, today: DateKey, histo
       supplement: s,
       result: adherence(s, logged?.doses ?? new Map(), logged?.dates ?? [], busy, today),
       before: adherence(s, logged?.dosesBefore ?? new Map(), logged?.datesBefore ?? [], busy, today),
-      spent: (logged?.purchases ?? []).filter((p) => p.supplementId === s.id).reduce((sum, p) => sum + p.price, 0),
+      spent: logged?.spending.get(s.id)?.spent ?? 0,
       taken: (logged?.dates ?? []).reduce((sum, d) => sum + (logged?.doses.get(`${s.id}:${d}`) ?? 0), 0),
       at: averageClock(tickTimes((logged?.ticks ?? []).filter((t) => t.supplementId === s.id))),
     }))
@@ -107,8 +107,9 @@ export function useReport(period: Period, anchor: DateKey, today: DateKey, histo
     supplementRows.reduce((acc, r) => ({ due: acc.due + pick(r).due, taken: acc.taken + pick(r).taken }), { due: 0, taken: 0 });
   const dosesPercent = percent(sumOf((r) => r.result));
   const dosesPercentBefore = percent(sumOf((r) => r.before));
-  const spent = (logged?.purchases ?? []).reduce((sum, p) => sum + p.price, 0);
-  const spentBefore = (logged?.purchasesBefore ?? []).reduce((sum, p) => sum + p.price, 0);
+  // Each dose at the price of the package in use that day (round 33), not what was bought.
+  const spent = [...(logged?.spending.values() ?? [])].reduce((sum, x) => sum + x.spent, 0);
+  const spentBefore = [...(logged?.spendingBefore.values() ?? [])].reduce((sum, x) => sum + x.spent, 0);
 
   // The chart of the activities: per part of the period, the done ones of each kind stacked.
   const bars = buckets(period, anchor).map((b) => {

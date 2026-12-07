@@ -384,6 +384,19 @@ export const MIGRATIONS: readonly Migration[] = [
   UPDATE activity_types SET kcal_per_hour = 300 WHERE ref = 'volleyball';
   UPDATE activity_types SET kcal_per_hour = 250 WHERE ref = 'match';
   `,
+  // 18: the packages of a supplement one after the other: a dose costs what the package in use that
+  // day cost, so a new package at another price changes the cost from that day on only.
+  `
+  CREATE TABLE supplement_packages (
+    supplement_id INTEGER NOT NULL REFERENCES supplements (id) ON DELETE CASCADE,
+    from_date TEXT NOT NULL,
+    amount REAL NOT NULL,
+    price REAL NOT NULL,
+    PRIMARY KEY (supplement_id, from_date)
+  );
+  INSERT INTO supplement_packages (supplement_id, from_date, amount, price)
+    SELECT id, started_on, package_amount, package_price FROM supplements WHERE package_amount > 0 AND package_price IS NOT NULL;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

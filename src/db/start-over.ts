@@ -32,7 +32,7 @@ export function pastWorkouts(): PastWorkout[] {
 
 /** Every table, children before parents, so no foreign key points at a missing row. */
 const TABLES = [
-  'supplement_doses', 'supplement_day', 'supplement_purchases', 'supplements',
+  'supplement_doses', 'supplement_day', 'supplement_purchases', 'supplement_packages', 'supplements',
   'activities', 'activity_plans', 'activity_types',
   'saved_meal_items', 'saved_meals',
   'recipe_ingredients', 'recipes',

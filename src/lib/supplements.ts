@@ -159,6 +159,26 @@ export function costPerDose(s: Pick<Supplement, 'dose' | 'packageAmount' | 'pack
   return (s.packagePrice / s.packageAmount) * s.dose;
 }
 
+/** A package of a supplement, in use from `from` until the next one. */
+export type SupplementPackage = { supplementId: number; from: DateKey; amount: number; price: number };
+
+/**
+ * The package a dose of that day came from: the last one begun by then; for a day before the
+ * first, the first one (it was there before it was written down). Packages oldest first.
+ */
+export function packageOn(packages: readonly SupplementPackage[], date: DateKey): SupplementPackage | null {
+  let found: SupplementPackage | null = packages[0] ?? null;
+  for (const p of packages) if (p.from <= date) found = p;
+  return found;
+}
+
+/** What one dose taken that day cost; null without a package. */
+export function doseCostOn(s: Pick<Supplement, 'dose'>, packages: readonly SupplementPackage[], date: DateKey): number | null {
+  const p = packageOn(packages, date);
+  if (!p || p.amount <= 0) return null;
+  return (p.price / p.amount) * s.dose;
+}
+
 /** Doses taken on an average day, from the schedule, or from the last weeks when it has none. */
 export function dosesPerDay(s: Pick<Supplement, 'schedule' | 'weekdays' | 'timesPerDay' | 'everyDays'>, recent: { doses: number; days: number }): number {
   switch (s.schedule) {

@@ -1,7 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Button } from '@/components/button';
@@ -11,29 +11,17 @@ import { Chip, FieldRow } from '@/components/form';
 import { Icon } from '@/components/icon';
 import { MenuButton } from '@/components/menu-button';
 import { StepButton } from '@/components/stepper';
-import { SwipeToDelete } from '@/components/swipe-to-delete';
 import { TimePicker } from '@/components/time-picker';
-import { toast } from '@/components/toast';
 import { WeekdayPicker } from '@/components/weekday-picker';
 import { Spacing } from '@/constants/theme';
 import { useLiveQuery } from '@/db/live';
 import { supplementSeed } from '@/hooks/supplement-seed';
-import {
-  addPurchase,
-  addSupplement,
-  deletePurchase,
-  deleteSupplement,
-  getPurchases,
-  getSupplement,
-  getSupplements,
-  getSupplementStock,
-  updateSupplement,
-} from '@/db/supplements';
+import { addSupplement, deleteSupplement, getPackages, getSpending, getSupplement, updateSupplement } from '@/db/supplements';
 import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
 import { parseTimeKey, timeKey } from '@/lib/calendar';
-import { formatShortDate, type DateKey } from '@/lib/dates';
-import { formatNumber, numberToInput, parseDecimal } from '@/lib/format';
+import { formatShortDate, monthOf, monthRange, type DateKey } from '@/lib/dates';
+import { countLabel, numberToInput, parseDecimal } from '@/lib/format';
 import {
   costPerDose,
   DOSE_UNITS,
@@ -47,7 +35,7 @@ import {
 } from '@/lib/supplements';
 import { haptics } from '@/services/haptics';
 import { ensureNotificationPermission } from '@/services/reminders';
-import { deleteWithUndo, usePendingDeletes } from '@/services/undo';
+import { deleteWithUndo } from '@/services/undo';
 
 /** A supplement: what, how much and when, the usual package with its price, and what is left. */
 export default function SupplementScreen() {
@@ -87,7 +75,6 @@ function SupplementForm({ supplement }: { supplement: Supplement | null }) {
   const router = useRouter();
   const theme = useTheme();
   const today = useToday();
-  const pending = usePendingDeletes();
 
   const [name, setName] = useState(supplement?.name ?? '');
   const [dose, setDose] = useState(numberToInput(supplement?.dose ?? null, 2));
@@ -120,13 +107,14 @@ function SupplementForm({ supplement }: { supplement: Supplement | null }) {
     (schedule !== 'weekdays' || weekdays.length > 0);
   const each = doseValue ? costPerDose({ dose: doseValue, packageAmount: amountValue, packagePrice: priceValue }) : null;
 
-  const { data: stock } = useLiveQuery(
-    `supplement-stock:${supplement?.id ?? 'new'}:${today}`,
+  // What this one cost this month, dose by dose, and its packages one after the other.
+  const month = monthRange(monthOf(today));
+  const { data: spending } = useLiveQuery(
+    `supplement-spending:${supplement?.id ?? 'new'}:${today}`,
     async (database) => {
       if (!supplement) return null;
-      const [purchases, all] = await Promise.all([getPurchases(database, supplement.id), getSupplements(database, { archived: true })]);
-      const own = all.filter((s) => s.id === supplement.id);
-      return { purchases, stock: (await getSupplementStock(database, own, today)).get(supplement.id) ?? null };
+      const [packages, spent] = await Promise.all([getPackages(database, supplement.id), getSpending(database, month.from, today)]);
+      return { packages: [...packages].reverse(), month: spent.get(supplement.id) ?? { spent: 0, doses: 0 } };
     },
     ['calendar'],
   );
@@ -156,23 +144,12 @@ function SupplementForm({ supplement }: { supplement: Supplement | null }) {
       packageAmount: amountValue,
       packagePrice: priceValue,
     };
-    if (supplement) await updateSupplement(db, supplement.id, input);
+    if (supplement) await updateSupplement(db, supplement.id, input, today);
     else await addSupplement(db, input, today);
     haptics.success();
     router.back();
     // The reminder is on from the start: ask once to send it.
     if (schedule !== 'asNeeded' && remind && Platform.OS === 'ios') void ensureNotificationPermission().catch(() => {});
-  };
-
-  const buy = async () => {
-    if (!supplement) return;
-    if (amountValue === null || priceValue === null) {
-      Alert.alert('Confezione', 'Scrivi prima quanto contiene e quanto costa.');
-      return;
-    }
-    await addPurchase(db, { supplementId: supplement.id, date: today, amount: amountValue, price: priceValue });
-    haptics.success();
-    toast.show('Confezione aggiunta', 'cart.fill');
   };
 
   const remove = () => {
@@ -181,9 +158,6 @@ function SupplementForm({ supplement }: { supplement: Supplement | null }) {
     deleteWithUndo({ key: `supplement:${supplement.id}`, title: `${supplement.name} eliminato`, run: () => deleteSupplement(db, supplement.id) });
   };
 
-  const purchases = (stock?.purchases ?? []).filter((p) => !pending.has(`purchase:${p.id}`));
-  const left = stock?.stock?.left ?? null;
-  const daysLeft = stock?.stock?.daysLeft ?? null;
 
   return (
     <ScrollView
@@ -348,44 +322,31 @@ function SupplementForm({ supplement }: { supplement: Supplement | null }) {
       <SectionFooter>
         {each !== null
           ? `${formatEuro(each)} a dose${schedule === 'daily' ? ` · circa ${formatEuro(each * times.length * 30)} al mese` : ''}.`
-          : 'Con quantità e prezzo sai quanto spendi e quando finisce.'}
+          : 'Con quantità e prezzo sai quanto costa ogni dose e quanto spendi al mese.'}
       </SectionFooter>
 
-      {supplement ? (
+      {supplement && spending ? (
         <>
-          <SectionTitle>Scorte</SectionTitle>
+          <SectionTitle>Spesa</SectionTitle>
           <ListGroup>
             <Row
-              title="Rimasto"
+              title="Questo mese"
+              subtitle={countLabel(spending.month.doses, 'dose presa', 'dosi prese')}
               chevron={false}
-              detail={
-                left === null ? (
-                  <AppText tone="textSecondary">—</AppText>
-                ) : (
-                  <AppText tone={daysLeft !== null && daysLeft <= 7 ? 'warning' : 'textSecondary'} numeric>
-                    {`${formatNumber(left, 0)} ${unitLabel(unit, left)}${daysLeft !== null ? ` · ${daysLeft} gg` : ''}`}
-                  </AppText>
-                )
-              }
+              detail={<AppText tone="textSecondary" numeric>{formatEuro(spending.month.spent)}</AppText>}
             />
-            {purchases.map((p) => (
-              <SwipeToDelete
-                key={p.id}
-                onDelete={() =>
-                  deleteWithUndo({ key: `purchase:${p.id}`, title: 'Acquisto eliminato', run: () => deletePurchase(db, p.id) })
-                }>
-                <Row
-                  icon={<Icon name="cart" size={18} tone="textSecondary" />}
-                  title={formatShortDate(p.date)}
-                  subtitle={formatDose(p.amount, unit)}
-                  chevron={false}
-                  detail={formatEuro(p.price)}
-                />
-              </SwipeToDelete>
+            {spending.packages.map((p, i) => (
+              <Row
+                key={p.from}
+                icon={<Icon name={i === 0 ? 'shippingbox.fill' : 'shippingbox'} size={18} tone={i === 0 ? 'accent' : 'textSecondary'} />}
+                title={i === 0 ? `In uso dal ${formatShortDate(p.from)}` : `Dal ${formatShortDate(p.from)}`}
+                subtitle={formatDose(p.amount, unit)}
+                chevron={false}
+                detail={<AppText tone="textSecondary" numeric>{formatEuro(p.price)}</AppText>}
+              />
             ))}
-            <ActionRow label="Ho comprato una confezione" symbol="cart.badge.plus" onPress={() => void buy()} />
           </ListGroup>
-          <SectionFooter>Ogni dose spuntata scala dalle scorte. Gli acquisti fanno la spesa nel report.</SectionFooter>
+          <SectionFooter>Ogni dose spuntata costa quanto la confezione in uso quel giorno. Quando ne arriva una nuova, scrivi sopra quanto contiene e quanto costa: vale da oggi, le dosi di prima restano al prezzo di prima.</SectionFooter>
         </>
       ) : null}
       </>

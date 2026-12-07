@@ -29,6 +29,7 @@ import {
   type ActivityTypeRow,
   type SupplementDayRow,
   type SupplementDoseRow,
+  type SupplementPackageRow,
   type SupplementPurchaseRow,
   type SupplementRow,
   type WorkoutExerciseRow,
@@ -157,6 +158,9 @@ export async function readBackup(db: SQLiteDatabase): Promise<BackupData> {
     supplement_doses: await db.getAllAsync<SupplementDoseRow>(select(SUPPLEMENT_DOSE_COLUMNS, 'supplement_doses', 'date, supplement_id, dose_index')),
     supplement_day: await db.getAllAsync<SupplementDayRow>(select(SUPPLEMENT_DAY_COLUMNS, 'supplement_day', 'date, supplement_id, dose_index')),
     supplement_purchases: await db.getAllAsync<SupplementPurchaseRow>(select(SUPPLEMENT_PURCHASE_COLUMNS, 'supplement_purchases', 'id')),
+    supplement_packages: await db.getAllAsync<SupplementPackageRow>(
+      'SELECT supplement_id, from_date, amount, price FROM supplement_packages ORDER BY supplement_id, from_date',
+    ),
   };
 }
 
@@ -200,7 +204,7 @@ export async function restoreBackup(db: SQLiteDatabase, backup: BackupData): Pro
   await db.withExclusiveTransactionAsync(async (tx) => {
     // Children before parents, so foreign keys never point at a missing row.
     await tx.execAsync(`
-      DELETE FROM supplement_doses; DELETE FROM supplement_day; DELETE FROM supplement_purchases; DELETE FROM supplements;
+      DELETE FROM supplement_doses; DELETE FROM supplement_day; DELETE FROM supplement_purchases; DELETE FROM supplement_packages; DELETE FROM supplements;
       DELETE FROM activities; DELETE FROM activity_plans; DELETE FROM activity_types;
       DELETE FROM saved_meal_items; DELETE FROM saved_meals;
       DELETE FROM recipe_ingredients; DELETE FROM recipes;
@@ -233,6 +237,12 @@ export async function restoreBackup(db: SQLiteDatabase, backup: BackupData): Pro
     await insertRows<SupplementDoseRow>(tx, 'supplement_doses', SUPPLEMENT_DOSE_COLUMNS, backup.supplement_doses);
     await insertRows<SupplementDayRow>(tx, 'supplement_day', SUPPLEMENT_DAY_COLUMNS, backup.supplement_day);
     await insertRows<SupplementPurchaseRow>(tx, 'supplement_purchases', SUPPLEMENT_PURCHASE_COLUMNS, backup.supplement_purchases);
+    await insertRows<SupplementPackageRow>(tx, 'supplement_packages', ['supplement_id', 'from_date', 'amount', 'price'], backup.supplement_packages);
+    // A backup from before version 12: each supplement's package, in use from its first day.
+    if (backup.version < 12) {
+      await tx.execAsync(`INSERT OR IGNORE INTO supplement_packages (supplement_id, from_date, amount, price)
+        SELECT id, started_on, package_amount, package_price FROM supplements WHERE package_amount > 0 AND package_price IS NOT NULL;`);
+    }
     await insertRows<SettingRow>(tx, 'settings', ['key', 'value'], backup.settings);
     await refreshSearchText(tx);
     await refreshExerciseSearchText(tx);
