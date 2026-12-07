@@ -1,7 +1,7 @@
 import { Link, Stack, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Share, StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, Keyframe, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 
 import { AppText } from '@/components/app-text';
@@ -34,6 +34,7 @@ import {
   setActiveProgram,
   type DaySummary,
 } from '@/db/programs';
+import { programText } from '@/db/program-text';
 import { dayScreen, programScreen } from '@/db/screens';
 import { useScrollTop } from '@/hooks/use-scroll-top';
 import { useTheme } from '@/hooks/use-theme';
@@ -206,11 +207,19 @@ export default function ProgramScreen() {
     setTab(next);
   };
 
+  // The whole program as text, for the share sheet: to send it, or to copy it and paste it elsewhere.
+  const share = async () => {
+    const message = await programText(db, program.id);
+    if (message) await Share.share({ message });
+  };
+
   return (
     <ScreenScroll scroll={scroll}>
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button {...editButton({ editing, disabled: days.length === 0 || tab !== 'days', onChange: setEditing })} />
-        {/* The only action besides editing: no menu to hold it. */}
+        {program.draft ? null : (
+          <Stack.Toolbar.Button icon="square.and.arrow.up" accessibilityLabel="Condividi la scheda come testo" onPress={() => void share()} />
+        )}
         {program.draft ? null : (
           <Stack.Toolbar.Button separateBackground icon="trash" accessibilityLabel="Elimina scheda" onPress={() => void remove()} />
         )}
