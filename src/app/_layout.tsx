@@ -14,6 +14,7 @@ import { TAB_STACK_OPTIONS } from '@/constants/navigation';
 import { seedFeed } from '@/db/feed';
 import { giveSupplementsTheirTimes, seedStartingPlan } from '@/db/plan';
 import { DATABASE_NAME, migrateDatabase } from '@/db/schema';
+import { startOverOnce } from '@/services/start-over';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { todayKey } from '@/lib/dates';
@@ -28,6 +29,7 @@ export const unstable_settings = { anchor: '(tabs)' };
 /** Brings the database up to date, then puts the agreed plan in the calendar the first time. */
 async function openDatabase(db: SQLiteDatabase): Promise<void> {
   await migrateDatabase(db);
+  await startOverOnce(db);
   await giveSupplementsTheirTimes(db);
   await seedStartingPlan(db, todayKey());
   await seedFeed(db);

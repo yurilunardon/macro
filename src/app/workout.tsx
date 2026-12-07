@@ -1311,6 +1311,12 @@ const SetRow = memo(function SetRow({ set, badge, previous, suggested, divided, 
       placeholder={placeholder}
       placeholderTextColor={theme.textTertiary}
       keyboardType="decimal-pad"
+      // No suggestions bar: on the number pad it stood empty between the keys and our − / + bar.
+      autoCorrect={false}
+      spellCheck={false}
+      autoComplete="off"
+      textContentType="none"
+      disableKeyboardShortcuts
       selectTextOnFocus
       editable={!done}
       accessibilityLabel={label}
