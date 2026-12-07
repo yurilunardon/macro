@@ -2,8 +2,12 @@
  * Ring colour along the way to the goal, as stops on eaten / target: red while far from it,
  * orange closer, green on target, red again when well over. In between the colours blend.
  */
-export const RING_STOPS = [0, 0.5, 0.75, 0.9, 1.1, 1.25];
-export const RING_TONES = ['ringFar', 'ringFar', 'ringCloser', 'ringOnTarget', 'ringOnTarget', 'ringFar'] as const;
+/**
+ * How far along a day is, as a colour (round 33): red far from the goal, then orange, yellow and
+ * green on it; past it, back through orange to red.
+ */
+export const RING_STOPS = [0, 0.35, 0.6, 0.8, 0.93, 1.05, 1.15, 1.3];
+export const RING_TONES = ['ringFar', 'ringFar', 'ringCloser', 'ringNear', 'ringOnTarget', 'ringOnTarget', 'ringCloser', 'ringFar'] as const;
 
 /** "1.360 kcal rimanenti" style summary of what is left, or how much is over. */
 export function remainingKcal(eaten: number, target: number): { kcal: number; over: boolean } {

@@ -34,13 +34,22 @@ type ProgressBarProps = {
   height?: number;
   /** A slow, even change instead of the quick one, e.g. while the day is emptied. */
   slowMs?: number;
+  /** The colour follows how far along it is, as the day's calories (over `color`). */
+  graded?: boolean;
 };
 
 /** Fills up to the target and stays full past it, in its own colour: being over is said beside it. */
-export function ProgressBar({ value, target, color, height = 6, slowMs }: ProgressBarProps) {
+export function ProgressBar({ value, target, color, height = 6, slowMs, graded = false }: ProgressBarProps) {
   const theme = useTheme();
-  const r = Math.min(1, ratio(value, target));
+  const full = ratio(value, target);
+  const r = Math.min(1, full);
   const shown = useSharedValue(r);
+  // Not capped, for the colour: past the goal it turns orange, then red.
+  const reach = useSharedValue(full);
+  const tones = RING_TONES.map((tone) => theme[tone]);
+  useEffect(() => {
+    reach.set(withTiming(full, slowMs ? { duration: slowMs, easing: Easing.inOut(Easing.cubic) } : { duration: 500, easing: FILL_EASING }));
+  }, [reach, full, slowMs]);
   const width = useSharedValue(0);
   const reached = useRef(r);
   useEffect(() => {
@@ -53,6 +62,7 @@ export function ProgressBar({ value, target, color, height = 6, slowMs }: Progre
   const fill = useAnimatedStyle(() => ({
     opacity: width.get() > 0 ? 1 : 0,
     transform: [{ translateX: (shown.get() - 1) * width.get() }],
+    ...(graded ? { backgroundColor: interpolateColor(reach.get(), RING_STOPS, tones, 'HSV') } : null),
   }));
   return (
     <View onLayout={(event) => width.set(event.nativeEvent.layout.width)} style={[styles.track, { height, backgroundColor: theme.track }]}>

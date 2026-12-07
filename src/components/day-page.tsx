@@ -413,7 +413,7 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
                   {` / ${formatKcal(targets.kcal)} kcal`}
                 </AppText>
               </AppText>
-              <ProgressBar value={shownTotals.kcal} target={targets.kcal} color={over(shownTotals.kcal, targets.kcal) ? theme.warning : theme.accent} height={8} slowMs={slowMs} />
+              <ProgressBar value={shownTotals.kcal} target={targets.kcal} color={theme.accent} graded height={8} slowMs={slowMs} />
             </Pressable>
             <View style={[styles.macroRow, { borderTopColor: theme.separator }]}>
               {MACRO_KEYS.map((key) => (
