@@ -18,7 +18,7 @@ export const PROGRAM_TEMPLATES: readonly ProgramTemplate[] = [
   {
     key: 'shoulders-arms-ppl-ab',
     name: 'Spalle braccia e PPL',
-    description: 'Due settimane: lunedì spalle e braccia, mercoledì push, venerdì pull, domenica gambe con salti e carichi pesanti per saltare di più; la A una settimana, la B quella dopo.',
+    description: 'Due settimane: lunedì spalle e braccia, mercoledì push, venerdì pull, domenica gambe con carichi pesanti per saltare di più; la A una settimana, la B quella dopo.',
     days: [
       {
         name: 'Spalle e braccia A',
@@ -63,7 +63,6 @@ export const PROGRAM_TEMPLATES: readonly ProgramTemplate[] = [
         name: 'Legs A',
         exercises: [
           x('warm-up', 1, 1, 1, 0),
-          x('countermovement-jump', 3, 3, 3, 120),
           x('smith-squat', 4, 4, 6, 180),
           x('hip-thrust', 3, 6, 10, 150),
           x('seated-leg-curl', 3, 8, 12, 90),
@@ -117,13 +116,12 @@ export const PROGRAM_TEMPLATES: readonly ProgramTemplate[] = [
         name: 'Legs B',
         exercises: [
           x('warm-up', 1, 1, 1, 0),
-          x('countermovement-jump', 3, 3, 3, 120),
           x('romanian-deadlift', 3, 6, 8, 180),
           x('bulgarian-split-squat', 3, 6, 10, 150),
           x('leg-press', 3, 8, 12, 150),
           x('seated-leg-curl', 2, 8, 12, 90),
           x('leg-press-calf-raise', 3, 8, 12, 90),
-          x('seated-calf-raise', 2, 12, 20, 60),
+          x('smith-seated-calf-raise', 2, 12, 20, 60),
           x('hanging-leg-raise', 2, 8, 12, 90),
         ],
       },

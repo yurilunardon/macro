@@ -158,6 +158,7 @@ const EXERCISE_PARTS: Record<string, readonly MusclePart[]> = {
   'standing-calf-raise': ['gastrocnemius'],
   'leg-press-calf-raise': ['gastrocnemius'],
   'smith-calf-raise': ['gastrocnemius'],
+  'smith-seated-calf-raise': ['soleus'],
   'seated-calf-raise': ['soleus'],
   // Abs: bending and lifting the legs for the rectus, turning and resisting a turn for the obliques.
   crunch: ['rectus-abs'],

@@ -27,9 +27,9 @@ const e = (
  * Bump when the list changes, so existing installs get the new exercises. 2 added English names, 3 the
  * warm-up, 4 the ones of the user's own programs that were missing (7 December 2026), 5 the adductors as
  * their own muscle, the cable external rotation and the countermovement jump (the library's
- * muscles are brought up to date too).
+ * muscles are brought up to date too), 6 the seated calf raise at the Smith machine.
  */
-export const EXERCISES_VERSION = 5;
+export const EXERCISES_VERSION = 6;
 
 /** The common gym exercises, with their Italian and English names. */
 export const BUILT_IN_EXERCISES: readonly BuiltInExercise[] = [
@@ -159,6 +159,7 @@ export const BUILT_IN_EXERCISES: readonly BuiltInExercise[] = [
   e('seated-calf-raise', 'Calf seduto', 'Seated calf raise', 'calves', [], 'machine'),
   e('leg-press-calf-raise', 'Calf alla leg press', 'Leg press calf raise', 'calves', [], 'machine'),
   e('smith-calf-raise', 'Calf al multipower', 'Smith calf raise', 'calves', [], 'smith'),
+  e('smith-seated-calf-raise', 'Calf seduto al multipower', 'Smith seated calf raise', 'calves', [], 'smith'),
 
   // Addome
   e('crunch', 'Crunch', 'Crunch', 'abs', [], 'bodyweight', 'bodyweight'),
