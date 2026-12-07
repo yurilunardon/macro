@@ -86,7 +86,8 @@ export async function seedExercises(db: SQLiteDatabase, { force = false } = {}):
     const statement = await tx.prepareAsync(
       `INSERT INTO exercises (ref, name, name_en, muscle, secondary, equipment, kind, search_text, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (ref) DO UPDATE SET name_en = excluded.name_en, search_text = excluded.search_text`,
+       ON CONFLICT (ref) DO UPDATE SET name_en = excluded.name_en, search_text = excluded.search_text,
+         muscle = excluded.muscle, secondary = excluded.secondary`,
     );
     try {
       for (const e of BUILT_IN_EXERCISES) {

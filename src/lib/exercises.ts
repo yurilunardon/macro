@@ -18,6 +18,7 @@ export type Muscle =
   | 'quads'
   | 'hamstrings'
   | 'glutes'
+  | 'adductors'
   | 'calves'
   | 'abs';
 
@@ -31,6 +32,7 @@ export const MUSCLES: readonly { key: Muscle; label: string }[] = [
   { key: 'quads', label: 'Quadricipiti' },
   { key: 'hamstrings', label: 'Femorali' },
   { key: 'glutes', label: 'Glutei' },
+  { key: 'adductors', label: 'Adduttori' },
   { key: 'calves', label: 'Polpacci' },
   { key: 'abs', label: 'Addome' },
 ];

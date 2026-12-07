@@ -111,7 +111,7 @@ export function weeklyTimes(
 const FAMILIES: readonly (readonly Muscle[])[] = [
   ['chest', 'shoulders', 'triceps'],
   ['back', 'biceps', 'forearms'],
-  ['quads', 'hamstrings', 'glutes', 'calves', 'abs'],
+  ['quads', 'hamstrings', 'glutes', 'adductors', 'calves', 'abs'],
 ];
 
 function daySets(day: CheckDay, muscles: readonly Muscle[]): number {
@@ -132,7 +132,8 @@ export function dayFor(muscle: Muscle, days: readonly CheckDay[]): number | null
 
 /** Every muscle against the weekly sets that make it grow. */
 export function checkMuscles(days: readonly CheckDay[]): MuscleCheck[] {
-  return MUSCLES.map(({ key: muscle }) => {
+  // The adductors are trained by squats and lunges too: no weekly sets of their own are asked.
+  return MUSCLES.filter(({ key }) => key !== 'adductors').map(({ key: muscle }) => {
     let sets = 0;
     const direct: number[] = [];
     const indirect: number[] = [];
@@ -181,6 +182,7 @@ export function muscleWithArticle(muscle: Muscle): string {
     quads: 'i quadricipiti',
     hamstrings: 'i femorali',
     glutes: 'i glutei',
+    adductors: 'gli adduttori',
     calves: 'i polpacci',
     abs: 'l’addome',
   };

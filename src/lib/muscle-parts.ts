@@ -133,6 +133,7 @@ const EXERCISE_PARTS: Record<string, readonly MusclePart[]> = {
   'rear-delt-fly': ['rear-delts', 'upper-back'],
   'reverse-pec-deck': ['rear-delts', 'upper-back'],
   'face-pull': ['rear-delts', 'upper-back'],
+  'cable-external-rotation': ['rear-delts'],
   'upright-row': ['side-delts', 'upper-back'],
   // Legs: the gluteus maximus works in every squat and hinge; standing on one leg brings in the medius.
   'back-squat': ['glute-max'],

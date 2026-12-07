@@ -25,9 +25,11 @@ const e = (
 
 /**
  * Bump when the list changes, so existing installs get the new exercises. 2 added English names, 3 the
- * warm-up, 4 the ones of the user's own programs that were missing (7 December 2026).
+ * warm-up, 4 the ones of the user's own programs that were missing (7 December 2026), 5 the adductors as
+ * their own muscle, the cable external rotation and the countermovement jump (the library's
+ * muscles are brought up to date too).
  */
-export const EXERCISES_VERSION = 4;
+export const EXERCISES_VERSION = 5;
 
 /** The common gym exercises, with their Italian and English names. */
 export const BUILT_IN_EXERCISES: readonly BuiltInExercise[] = [
@@ -86,6 +88,7 @@ export const BUILT_IN_EXERCISES: readonly BuiltInExercise[] = [
   e('rear-delt-fly', 'Alzate posteriori con manubri', 'Rear delt fly', 'shoulders', ['back'], 'dumbbell'),
   e('reverse-pec-deck', 'Reverse pec deck', 'Reverse pec deck', 'shoulders', ['back'], 'machine'),
   e('face-pull', 'Face pull', 'Face pull', 'shoulders', ['back'], 'cable'),
+  e('cable-external-rotation', 'Extrarotazioni al cavo', 'Cable external rotation', 'shoulders', [], 'cable'),
   e('upright-row', 'Tirate al mento', 'Upright row', 'shoulders', ['back'], 'barbell'),
   e('high-incline-db-press', 'Spinte su panca a 60° con manubri', 'High incline dumbbell press', 'shoulders', ['chest', 'triceps'], 'dumbbell'),
 
@@ -130,7 +133,8 @@ export const BUILT_IN_EXERCISES: readonly BuiltInExercise[] = [
   e('reverse-lunge', 'Affondi indietro', 'Reverse lunge', 'quads', ['glutes'], 'dumbbell'),
   e('step-up', 'Step-up con manubri', 'Step-up', 'quads', ['glutes'], 'dumbbell'),
   e('leg-extension', 'Leg extension', 'Leg extension', 'quads', [], 'machine'),
-  e('hip-adduction', 'Adductor machine', 'Hip adduction', 'quads', [], 'machine'),
+  e('countermovement-jump', 'Salti verticali', 'Countermovement jump', 'quads', ['glutes', 'calves'], 'bodyweight', 'bodyweight'),
+  e('hip-adduction', 'Adductor machine', 'Hip adduction', 'adductors', [], 'machine'),
 
   // Femorali
   e('romanian-deadlift', 'Stacco rumeno con bilanciere', 'Romanian deadlift', 'hamstrings', ['glutes', 'back'], 'barbell'),
