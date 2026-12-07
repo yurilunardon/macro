@@ -43,7 +43,17 @@ export type CoachSnapshot = {
   targets?: { training: Targets | null; rest: Targets | null };
   goalWeight: number | null;
   /** The last days of the diary, oldest first; days with nothing logged are left out. */
-  days: { date: DateKey; kcal: number; protein: number; carbs: number; fat: number; target: Targets | null; training: boolean }[];
+  days: {
+    date: DateKey;
+    kcal: number;
+    protein: number;
+    carbs: number;
+    fat: number;
+    target: Targets | null;
+    training: boolean;
+    /** What was eaten, meal by meal, for the last days (FOOD_DAYS): each food with its amount and macros. */
+    meals?: { meal: string; foods: string[] }[];
+  }[];
   weights: { date: DateKey; kg: number }[];
   workouts: { date: DateKey; name: string; minutes: number | null; exercises: { name: string; sets: { kg: number | null; reps: number | null }[] }[] }[];
   program: {
@@ -72,6 +82,9 @@ export type CoachSnapshot = {
   coming: { date: DateKey; time: string | null; what: string }[];
   notes: CoachNote[];
 };
+
+/** The last days whose foods go with each question, one by one; before them only the totals. */
+export const FOOD_DAYS = 7;
 
 /** How many messages of the conversation go with each question. */
 export const CHAT_SENT = 24;
@@ -125,10 +138,11 @@ export function snapshotText(s: CoachSnapshot): string {
   }
 
   if (s.days.length > 0) {
-    out.push('', 'ALIMENTAZIONE (giorno: kcal, proteine/carbo/grassi g, rispetto all’obiettivo):');
+    out.push('', `ALIMENTAZIONE (giorno: kcal, proteine/carbo/grassi g, rispetto all’obiettivo; per gli ultimi ${FOOD_DAYS} giorni anche cosa ha mangiato, pasto per pasto, alimento: quantità, kcal e macro):`);
     for (const d of s.days) {
       const target = d.target ? ` (obiettivo ${ROUND(d.target.kcal)} kcal, ${ROUND(d.target.protein)} g prot)` : '';
       out.push(`- ${d.date.slice(5)}${d.training ? ' allenamento' : ' riposo'}: ${ROUND(d.kcal)} kcal, P${ROUND(d.protein)} C${ROUND(d.carbs)} G${ROUND(d.fat)}${target}`);
+      for (const m of d.meals ?? []) out.push(`    ${m.meal}: ${m.foods.join('; ')}`);
     }
   } else {
     out.push('', 'ALIMENTAZIONE: niente registrato negli ultimi giorni.');

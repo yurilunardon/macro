@@ -3,6 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { expandActivities } from '@/lib/calendar';
 import {
   CHAT_KEPT,
+  FOOD_DAYS,
   WEEKS_KEPT,
   WORKOUT_NOTES_KEPT,
   type CoachDaily,
@@ -19,11 +20,12 @@ import {
 import { addDays, daysFrom, toDateKey, type DateKey } from '@/lib/dates';
 import { sleepStage } from '@/lib/health';
 import { isWarmUp, muscleLabel } from '@/lib/exercises';
+import { MEALS } from '@/lib/meals';
 import { dosesDue, formatDose, formatSchedule } from '@/lib/supplements';
 
 import { getCalendar } from './calendar';
 import { getDayPlans, getTrainingSettings, setTrainingSettings } from './days';
-import { getDailyTotals } from './entries';
+import { getDailyTotals, getEntriesBetween, type Entry } from './entries';
 import { getProgramCheck } from './program-check';
 import { getPlannedExercise, getPrograms, updateDayExercise } from './programs';
 import { getWorkout } from './workouts';
@@ -38,6 +40,22 @@ const WORKOUT_DAYS = 28;
 const COMING_DAYS = 7;
 
 /** Everything the coach is told with a question: the user, the last weeks and what is coming. */
+const R = (x: number) => Math.round(x);
+
+/** A day's foods by meal, in the diary's order: "Yogurt greco 170 g: 100 kcal, P17 C6 G0". */
+export function mealsOf(entries: readonly Entry[]): { meal: string; foods: string[] }[] {
+  return MEALS.flatMap(({ key, label }) => {
+    const foods = entries
+      .filter((e) => e.meal === key)
+      .map((e) => {
+        const t = e.totals;
+        const what = e.quick ? e.name || 'Aggiunta rapida' : `${e.name}${e.brand ? ` (${e.brand})` : ''} ${R(e.quantity)} ${e.unit}`;
+        return `${what}: ${R(t.kcal)} kcal, P${R(t.protein)} C${R(t.carbs)} G${R(t.fat)}`;
+      });
+    return foods.length > 0 ? [{ meal: label, foods }] : [];
+  });
+}
+
 export async function getCoachSnapshot(db: SQLiteDatabase, today: DateKey): Promise<CoachSnapshot> {
   const diaryFrom = addDays(today, -(DIARY_DAYS - 1));
   const dates = daysFrom(diaryFrom, today);
@@ -64,13 +82,16 @@ export async function getCoachSnapshot(db: SQLiteDatabase, today: DateKey): Prom
     getDosesTaken(db, diaryFrom, today),
     getCalendar(db, today, addDays(today, COMING_DAYS)),
   ]);
+  // The foods of the last days, for the coach to see what was eaten and not only how much.
+  const entries = await getEntriesBetween(db, addDays(today, -(FOOD_DAYS - 1)), today);
 
   const byDate = new Map(totals.map((t) => [t.date, t]));
   const days = dates.flatMap((date) => {
     const t = byDate.get(date);
     if (!t) return [];
     const plan = plans.get(date);
-    return [{ date, kcal: t.kcal, protein: t.protein, carbs: t.carbs, fat: t.fat, target: plan?.isDefault ? null : (plan?.targets ?? null), training: plan?.dayType !== 'rest' }];
+    const meals = mealsOf(entries.filter((e) => e.date === date));
+    return [{ date, kcal: t.kcal, protein: t.protein, carbs: t.carbs, fat: t.fat, target: plan?.isDefault ? null : (plan?.targets ?? null), training: plan?.dayType !== 'rest', ...(meals.length > 0 ? { meals } : {}) }];
   });
 
   const workouts: CoachSnapshot['workouts'] = [];
