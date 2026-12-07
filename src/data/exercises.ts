@@ -23,8 +23,11 @@ const e = (
   kind: ExerciseKind = 'weight',
 ): BuiltInExercise => ({ ref, name, nameEn, muscle, secondary, equipment, kind });
 
-/** Bump when the list changes, so existing installs get the new exercises. 2 added English names, 3 the warm-up. */
-export const EXERCISES_VERSION = 3;
+/**
+ * Bump when the list changes, so existing installs get the new exercises. 2 added English names, 3 the
+ * warm-up, 4 the ones of the user's own programs that were missing (7 December 2026).
+ */
+export const EXERCISES_VERSION = 4;
 
 /** The common gym exercises, with their Italian and English names. */
 export const BUILT_IN_EXERCISES: readonly BuiltInExercise[] = [
@@ -47,6 +50,7 @@ export const BUILT_IN_EXERCISES: readonly BuiltInExercise[] = [
   e('push-up', 'Piegamenti', 'Push-up', 'chest', ['triceps', 'shoulders'], 'bodyweight', 'bodyweight'),
   e('chest-dip', 'Dip alle parallele per il petto', 'Chest dip', 'chest', ['triceps', 'shoulders'], 'bodyweight', 'bodyweight'),
   e('db-pullover', 'Pullover con manubrio', 'Dumbbell pullover', 'chest', ['back'], 'dumbbell'),
+  e('incline-chest-press', 'Chest press inclinata', 'Incline chest press', 'chest', ['shoulders', 'triceps'], 'machine'),
 
   // Dorso
   e('pull-up', 'Trazioni alla sbarra', 'Pull-up', 'back', ['biceps'], 'bodyweight', 'bodyweight'),
@@ -64,6 +68,11 @@ export const BUILT_IN_EXERCISES: readonly BuiltInExercise[] = [
   e('deadlift', 'Stacco da terra', 'Deadlift', 'back', ['glutes', 'hamstrings', 'quads'], 'barbell'),
   e('back-extension', 'Hyperextension', 'Back extension', 'back', ['glutes', 'hamstrings'], 'bodyweight', 'bodyweight'),
   e('db-shrug', 'Scrollate con manubri', 'Dumbbell shrug', 'back', [], 'dumbbell'),
+  e('single-arm-lat-pulldown', 'Lat machine a un braccio (iliac pulldown)', 'Single-arm lat pulldown', 'back', ['biceps'], 'cable'),
+  e('smith-row', 'Rematore al multipower', 'Smith machine row', 'back', ['biceps', 'shoulders'], 'smith'),
+  e('rounded-back-cable-row', 'Pulley in cifosi', 'Upper back cable row', 'back', ['shoulders', 'biceps'], 'cable'),
+  e('upper-back-row', 'Upper back row alla macchina', 'Upper back row', 'back', ['shoulders', 'biceps'], 'machine'),
+  e('single-arm-low-row', 'Low row a un braccio', 'Single-arm low row', 'back', ['biceps'], 'machine'),
 
   // Spalle
   e('overhead-press', 'Military press con bilanciere', 'Overhead press', 'shoulders', ['triceps'], 'barbell'),
@@ -78,6 +87,7 @@ export const BUILT_IN_EXERCISES: readonly BuiltInExercise[] = [
   e('reverse-pec-deck', 'Reverse pec deck', 'Reverse pec deck', 'shoulders', ['back'], 'machine'),
   e('face-pull', 'Face pull', 'Face pull', 'shoulders', ['back'], 'cable'),
   e('upright-row', 'Tirate al mento', 'Upright row', 'shoulders', ['back'], 'barbell'),
+  e('high-incline-db-press', 'Spinte su panca a 60° con manubri', 'High incline dumbbell press', 'shoulders', ['chest', 'triceps'], 'dumbbell'),
 
   // Bicipiti
   e('barbell-curl', 'Curl con bilanciere', 'Barbell curl', 'biceps', ['forearms'], 'barbell'),
@@ -88,6 +98,9 @@ export const BUILT_IN_EXERCISES: readonly BuiltInExercise[] = [
   e('preacher-curl', 'Curl alla panca Scott', 'Preacher curl', 'biceps', [], 'barbell'),
   e('cable-curl', 'Curl ai cavi', 'Cable curl', 'biceps', [], 'cable'),
   e('concentration-curl', 'Curl di concentrazione', 'Concentration curl', 'biceps', [], 'dumbbell'),
+  e('single-arm-cable-preacher-curl', 'Curl alla panca Scott al cavo, un braccio', 'Single-arm cable preacher curl', 'biceps', [], 'cable'),
+  e('preacher-hammer-curl', 'Curl a martello alla panca Scott', 'Preacher hammer curl', 'biceps', ['forearms'], 'dumbbell'),
+  e('supported-hammer-curl', 'Curl a martello col gomito in appoggio', 'Supported hammer curl', 'biceps', ['forearms'], 'dumbbell'),
 
   // Tricipiti
   e('triceps-pushdown', 'Pushdown ai cavi', 'Triceps pushdown', 'triceps', [], 'cable'),

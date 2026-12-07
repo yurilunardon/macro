@@ -88,7 +88,10 @@ export default function ExerciseScreen({ sheet = false }: { sheet?: boolean }) {
         </Stack.Toolbar>
       ) : (
       <Stack.Toolbar placement="right">
-        {/* The only action: no menu to hold it. */}
+        {/* One of the user's own: its name and muscles can be changed. */}
+        {exercise.ref ? null : (
+          <Stack.Toolbar.Button icon="pencil" accessibilityLabel="Modifica esercizio" onPress={() => router.push({ pathname: '/exercise-new', params: { edit: exercise.id } })} />
+        )}
         <Stack.Toolbar.Button
           icon={exercise.ref ? 'eye.slash' : 'trash'}
           accessibilityLabel={exercise.ref ? 'Nascondi dalla libreria' : 'Elimina esercizio'}

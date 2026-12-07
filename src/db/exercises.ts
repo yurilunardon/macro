@@ -156,7 +156,7 @@ export async function insertExercise(db: SQLiteDatabase, draft: ExerciseDraft): 
      VALUES (NULL, ?, ?, ?, ?, ?, ?, ?)`,
     draft.name.trim(),
     draft.muscle,
-    draft.secondary.join(','),
+    draft.secondary.filter((m) => m !== draft.muscle).join(','),
     draft.equipment,
     draft.kind,
     exerciseSearchText(draft.name.trim(), null, draft.muscle, draft.equipment),
@@ -164,6 +164,21 @@ export async function insertExercise(db: SQLiteDatabase, draft: ExerciseDraft): 
   );
   notifyChange('training');
   return result.lastInsertRowId;
+}
+
+/** An exercise of the user's changed: name, muscles, equipment and how it is measured. */
+export async function updateExercise(db: SQLiteDatabase, id: number, draft: ExerciseDraft): Promise<void> {
+  await db.runAsync(
+    'UPDATE exercises SET name = ?, muscle = ?, secondary = ?, equipment = ?, kind = ?, search_text = ? WHERE id = ?',
+    draft.name.trim(),
+    draft.muscle,
+    draft.secondary.filter((m) => m !== draft.muscle).join(','),
+    draft.equipment,
+    draft.kind,
+    exerciseSearchText(draft.name.trim(), null, draft.muscle, draft.equipment),
+    id,
+  );
+  notifyChange('training');
 }
 
 /** The optional blocks of an exercise: RIR, its own rest and a note. */
