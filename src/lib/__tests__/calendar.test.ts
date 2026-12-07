@@ -288,6 +288,7 @@ const supplement = (fields: Partial<Supplement>): Supplement => ({
   position: 0,
   archived: false,
   startedOn: '2026-10-01',
+  nutrition: null,
   ...fields,
 });
 

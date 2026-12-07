@@ -78,6 +78,8 @@ export type Supplement = {
   archived: boolean;
   /** Nothing is due before this day. */
   startedOn: DateKey;
+  /** What one dose brings, for one that is also food; null for the others. */
+  nutrition: { kcal: number; protein: number; carbs: number; fat: number } | null;
 };
 
 /** A package bought: what it held, in the supplement's unit, and what it cost. */

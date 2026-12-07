@@ -35,6 +35,7 @@ const supplement = (id: number, name: string, change: Partial<Supplement>): Supp
   position: 0,
   archived: false,
   startedOn: '2026-12-01',
+  nutrition: null,
   ...change,
 });
 

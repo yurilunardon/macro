@@ -40,6 +40,10 @@ type SupplementRow = {
   position: number;
   archived: number;
   started_on: string;
+  kcal: number | null;
+  protein: number | null;
+  carbs: number | null;
+  fat: number | null;
 };
 
 type PurchaseRow = { id: number; supplement_id: number; date: string; amount: number; price: number };
@@ -69,6 +73,10 @@ function supplementFromRow(row: SupplementRow): Supplement {
     position: row.position,
     archived: row.archived === 1,
     startedOn: row.started_on,
+    nutrition:
+      (row.kcal ?? 0) > 0 || (row.protein ?? 0) > 0
+        ? { kcal: row.kcal ?? 0, protein: row.protein ?? 0, carbs: row.carbs ?? 0, fat: row.fat ?? 0 }
+        : null,
   };
 }
 
@@ -99,7 +107,12 @@ export type SupplementInput = Pick<
   Supplement,
   'name' | 'dose' | 'unit' | 'schedule' | 'weekdays' | 'times' | 'packageAmount' | 'packagePrice'
 > &
-  Partial<Pick<Supplement, 'everyDays' | 'onceOn' | 'remind' | 'contents' | 'note'>>;
+  Partial<Pick<Supplement, 'everyDays' | 'onceOn' | 'remind' | 'contents' | 'note' | 'nutrition'>>;
+
+/** A dose's calories and macros as stored: all null for one that is not food. */
+function nutritionValues(n: Supplement['nutrition'] | undefined): (number | null)[] {
+  return n && (n.kcal > 0 || n.protein > 0) ? [n.kcal, n.protein, n.carbs, n.fat] : [null, null, null, null];
+}
 
 /** Empty text is stored as null. */
 function text(value: string | null | undefined): string | null {
@@ -120,8 +133,8 @@ export async function addSupplement(db: SQLiteDatabase, input: SupplementInput, 
   const last = await db.getFirstAsync<{ p: number | null }>('SELECT MAX(position) AS p FROM supplements');
   const result = await db.runAsync(
     `INSERT INTO supplements (name, dose, unit, times_per_day, schedule, weekdays, times, every_days, once_on, remind, contents, note,
-       package_amount, package_price, position, archived, started_on, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+       package_amount, package_price, position, archived, started_on, created_at, kcal, protein, carbs, fat)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
     input.name.trim(),
     input.dose,
     input.unit,
@@ -139,6 +152,7 @@ export async function addSupplement(db: SQLiteDatabase, input: SupplementInput, 
     (last?.p ?? -1) + 1,
     today,
     new Date().toISOString(),
+    ...nutritionValues(input.nutrition),
   );
   await keepPackage(db, result.lastInsertRowId, input.packageAmount, input.packagePrice, today);
   notifyChange('calendar');
@@ -208,7 +222,8 @@ export async function getSpending(db: SQLiteDatabase, from: DateKey, to: DateKey
 export async function updateSupplement(db: SQLiteDatabase, id: number, input: SupplementInput, today: DateKey): Promise<void> {
   await db.runAsync(
     `UPDATE supplements SET name = ?, dose = ?, unit = ?, times_per_day = ?, schedule = ?, weekdays = ?, times = ?,
-       every_days = ?, once_on = ?, remind = ?, contents = ?, note = ?, package_amount = ?, package_price = ? WHERE id = ?`,
+       every_days = ?, once_on = ?, remind = ?, contents = ?, note = ?, package_amount = ?, package_price = ?,
+       kcal = ?, protein = ?, carbs = ?, fat = ? WHERE id = ?`,
     input.name.trim(),
     input.dose,
     input.unit,
@@ -223,6 +238,7 @@ export async function updateSupplement(db: SQLiteDatabase, id: number, input: Su
     text(input.note),
     input.packageAmount,
     input.packagePrice,
+    ...nutritionValues(input.nutrition),
     id,
   );
   await keepPackage(db, id, input.packageAmount, input.packagePrice, today);

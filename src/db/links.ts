@@ -71,10 +71,33 @@ export async function untickDoseForEntry(db: SQLiteDatabase, entry: Pick<EntryRo
  * that day, in the meal of the time it was taken. Nothing if that food was never logged.
  */
 export async function logEntryForDose(db: SQLiteDatabase, supplementId: number, date: DateKey, takenAt: string): Promise<void> {
-  const supplement = await db.getFirstAsync<{ name: string; dose: number; unit: string }>('SELECT name, dose, unit FROM supplements WHERE id = ?', supplementId);
+  const supplement = await db.getFirstAsync<{ name: string; dose: number; unit: string; kcal: number | null; protein: number | null; carbs: number | null; fat: number | null }>(
+    'SELECT name, dose, unit, kcal, protein, carbs, fat FROM supplements WHERE id = ?',
+    supplementId,
+  );
   if (!supplement) return;
   const sameDay = await db.getAllAsync<EntryRow>('SELECT * FROM entries WHERE date = ?', date);
   if (sameDay.some((e) => sameProduct(supplement.name, e.name) && sameMoment(e.created_at, takenAt))) return;
+  // Its own values per dose, written in the supplement: these go in, no food of that name needed.
+  if ((supplement.kcal ?? 0) > 0 || (supplement.protein ?? 0) > 0) {
+    const grams = supplement.unit === 'g' || supplement.unit === 'ml';
+    await db.runAsync(
+      `INSERT INTO entries (date, meal, food_id, name, brand, unit, quantity, kcal, protein, carbs, fat, sugars, fiber, sat_fat, salt, created_at)
+       VALUES (?, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?)`,
+      date,
+      mealForClock(clockOf(takenAt)),
+      supplement.name,
+      supplement.unit === 'ml' ? 'ml' : 'g',
+      grams ? supplement.dose : 0,
+      supplement.kcal ?? 0,
+      supplement.protein ?? 0,
+      supplement.carbs ?? 0,
+      supplement.fat ?? 0,
+      takenAt,
+    );
+    notifyChange('food');
+    return;
+  }
   const recent = await db.getAllAsync<EntryRow>('SELECT * FROM entries WHERE food_id IS NOT NULL AND quantity > 0 ORDER BY id DESC LIMIT 400');
   const last = recent.find((e) => sameProduct(supplement.name, e.name)) ?? (await fromFoods(db, supplement));
   if (!last) return;

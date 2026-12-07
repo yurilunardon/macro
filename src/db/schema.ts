@@ -397,6 +397,14 @@ export const MIGRATIONS: readonly Migration[] = [
   INSERT INTO supplement_packages (supplement_id, from_date, amount, price)
     SELECT id, started_on, package_amount, package_price FROM supplements WHERE package_amount > 0 AND package_price IS NOT NULL;
   `,
+  // 19: what a dose of a supplement brings, for one that is also food (a protein shake): ticked, it
+  // goes in the diary with these, with no food of the same name needed.
+  `
+  ALTER TABLE supplements ADD COLUMN kcal REAL;
+  ALTER TABLE supplements ADD COLUMN protein REAL;
+  ALTER TABLE supplements ADD COLUMN carbs REAL;
+  ALTER TABLE supplements ADD COLUMN fat REAL;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

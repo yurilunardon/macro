@@ -21,7 +21,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
 import { parseTimeKey, timeKey } from '@/lib/calendar';
 import { formatShortDate, monthOf, monthRange, type DateKey } from '@/lib/dates';
-import { countLabel, numberToInput, parseDecimal } from '@/lib/format';
+import { countLabel, formatNumber, numberToInput, parseDecimal } from '@/lib/format';
 import {
   costPerDose,
   DOSE_UNITS,
@@ -87,6 +87,12 @@ function SupplementForm({ supplement }: { supplement: Supplement | null }) {
   const [remind, setRemind] = useState(supplement?.remind ?? true);
   // Name, dose, how often and when: the rest stays out of the way until wanted.
   const [details, setDetails] = useState(false);
+  // What a dose brings, for one that is also food: ticked, it goes in the diary with these.
+  const n = supplement?.nutrition ?? null;
+  const [kcal, setKcal] = useState(n ? numberToInput(n.kcal, 0) : '');
+  const [protein, setProtein] = useState(n ? numberToInput(n.protein, 1) : '');
+  const [carbs, setCarbs] = useState(n ? numberToInput(n.carbs, 1) : '');
+  const [fat, setFat] = useState(n ? numberToInput(n.fat, 1) : '');
   const [contents, setContents] = useState(supplement?.contents ?? '');
   const [note, setNote] = useState(supplement?.note ?? '');
   const [packageAmount, setPackageAmount] = useState(numberToInput(supplement?.packageAmount ?? null, 2));
@@ -105,6 +111,8 @@ function SupplementForm({ supplement }: { supplement: Supplement | null }) {
     (packageAmount.trim() === '' || (amountValue !== null && amountValue > 0)) &&
     (packagePrice.trim() === '' || (priceValue !== null && priceValue >= 0)) &&
     (schedule !== 'weekdays' || weekdays.length > 0);
+  const num = (text: string) => (text.trim() === '' ? 0 : (parseDecimal(text) ?? 0));
+  const nutritionValue = num(kcal) > 0 || num(protein) > 0 ? { kcal: num(kcal), protein: num(protein), carbs: num(carbs), fat: num(fat) } : null;
   const each = doseValue ? costPerDose({ dose: doseValue, packageAmount: amountValue, packagePrice: priceValue }) : null;
 
   // What this one cost this month, dose by dose, and its packages one after the other.
@@ -125,6 +133,13 @@ function SupplementForm({ supplement }: { supplement: Supplement | null }) {
     setDose(numberToInput(preset.dose, 2));
     setUnit(preset.unit);
     setSchedule(preset.schedule);
+    // A protein powder is food: a usual scoop of whey to start from, to correct with the label.
+    if (preset.name === 'Proteine in polvere' && kcal === '' && protein === '') {
+      setKcal('120');
+      setProtein('24');
+      setCarbs('2');
+      setFat('2');
+    }
   };
 
   const save = async () => {
@@ -143,6 +158,7 @@ function SupplementForm({ supplement }: { supplement: Supplement | null }) {
       note,
       packageAmount: amountValue,
       packagePrice: priceValue,
+      nutrition: nutritionValue,
     };
     if (supplement) await updateSupplement(db, supplement.id, input, today);
     else await addSupplement(db, input, today);
@@ -286,8 +302,21 @@ function SupplementForm({ supplement }: { supplement: Supplement | null }) {
               : 'Lo trovi nel calendario, senza notifica.'}
       </SectionFooter>
 
+      <SectionTitle>Se è anche cibo</SectionTitle>
+      <ListGroup>
+        <FieldRow label="Calorie" value={kcal} onChangeText={setKcal} placeholder="0" suffix="kcal" numeric />
+        <FieldRow label="Proteine" value={protein} onChangeText={setProtein} placeholder="0" suffix="g" numeric />
+        <FieldRow label="Carboidrati" value={carbs} onChangeText={setCarbs} placeholder="0" suffix="g" numeric />
+        <FieldRow label="Grassi" value={fat} onChangeText={setFat} placeholder="0" suffix="g" numeric />
+      </ListGroup>
+      <SectionFooter>
+        {nutritionValue
+          ? `Per dose. Quando lo spunti va anche nel diario, nel pasto di quell’ora: ${formatNumber(nutritionValue.kcal, 0)} kcal e ${formatNumber(nutritionValue.protein, 1)} g di proteine.`
+          : 'Per proteine in polvere, bevande e barrette: scrivi cosa porta una dose (dall’etichetta) e quando lo spunti va anche nel diario.'}
+      </SectionFooter>
+
       <ListGroup style={styles.details}>
-        <Row title="Dettagli" subtitle={details ? undefined : 'Nota, confezione, scorte'} detail={<Icon name={details ? 'chevron.up' : 'chevron.down'} size={14} tone="textSecondary" />} chevron={false} onPress={() => setDetails(!details)} />
+        <Row title="Dettagli" subtitle={details ? undefined : 'Nota, confezione, spesa'} detail={<Icon name={details ? 'chevron.up' : 'chevron.down'} size={14} tone="textSecondary" />} chevron={false} onPress={() => setDetails(!details)} />
       </ListGroup>
 
       {details ? (

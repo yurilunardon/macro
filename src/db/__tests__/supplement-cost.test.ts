@@ -66,3 +66,21 @@ describe('spending', () => {
     expect((await getPackages(db, id)).map((p) => p.from)).toEqual(['2026-12-01', '2026-12-15']);
   });
 });
+
+describe('a supplement that is also food', () => {
+  it('goes in the diary with its own values when ticked, and leaves when unticked', async () => {
+    const db = createTestDatabase();
+    await db.execAsync('PRAGMA foreign_keys = ON;');
+    await migrateDatabase(db);
+    const id = await addSupplement(
+      db,
+      { name: 'Proteine in polvere', dose: 25, unit: 'g', schedule: 'daily', weekdays: [], times: ['22:45'], packageAmount: null, packagePrice: null, nutrition: { kcal: 100, protein: 21, carbs: 1, fat: 2 } },
+      '2026-12-08',
+    );
+    await setDoseTaken(db, id, '2026-12-08', 0, true, '2026-12-08T21:45:00.000Z');
+    const entries = await db.getAllAsync<{ name: string; quantity: number; kcal: number; protein: number }>('SELECT name, quantity, kcal, protein FROM entries WHERE date = ?', '2026-12-08');
+    expect(entries).toEqual([{ name: 'Proteine in polvere', quantity: 25, kcal: 100, protein: 21 }]);
+    await setDoseTaken(db, id, '2026-12-08', 0, false);
+    expect(await db.getAllAsync('SELECT id FROM entries WHERE date = ?', '2026-12-08')).toEqual([]);
+  });
+});

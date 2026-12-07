@@ -233,6 +233,10 @@ export type SupplementRow = {
   archived: number;
   started_on: string;
   created_at: string;
+  kcal: number | null;
+  protein: number | null;
+  carbs: number | null;
+  fat: number | null;
 };
 export type SupplementDoseRow = { supplement_id: number; date: string; dose_index: number; taken_at: string };
 export type SupplementDayRow = { supplement_id: number; date: string; dose_index: number; time: string | null; skipped: number | null };
@@ -506,6 +510,10 @@ const SUPPLEMENT_COLUMNS: Record<keyof SupplementRow, Check> = {
   archived: 'number',
   started_on: 'string',
   created_at: 'string',
+  kcal: 'number?',
+  protein: 'number?',
+  carbs: 'number?',
+  fat: 'number?',
 };
 const SUPPLEMENT_DOSE_COLUMNS: Record<keyof SupplementDoseRow, Check> = {
   supplement_id: 'number',

@@ -110,6 +110,10 @@ const SUPPLEMENT_COLUMNS = [
   'every_days',
   'once_on',
   'remind',
+  'kcal',
+  'protein',
+  'carbs',
+  'fat',
 ] as const satisfies readonly (keyof SupplementRow)[];
 const SUPPLEMENT_DOSE_COLUMNS = ['supplement_id', 'date', 'dose_index', 'taken_at'] as const satisfies readonly (keyof SupplementDoseRow)[];
 const SUPPLEMENT_DAY_COLUMNS = ['supplement_id', 'date', 'dose_index', 'time', 'skipped'] as const satisfies readonly (keyof SupplementDayRow)[];
