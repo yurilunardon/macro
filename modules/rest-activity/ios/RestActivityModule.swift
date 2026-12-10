@@ -48,6 +48,11 @@ public class RestActivityModule: Module {
       }
     }
 
+    /// Alarms allowed (iOS 26): the end of the rest rings as an alarm, on the Apple Watch too.
+    Function("alarmsReady") { () -> Bool in
+      RestAlarm.alarmsReady
+    }
+
     Function("isEnabled") { () -> Bool in
       ActivityAuthorizationInfo().areActivitiesEnabled
     }

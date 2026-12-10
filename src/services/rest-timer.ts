@@ -67,7 +67,15 @@ async function schedule(): Promise<void> {
   // A vibration by default: felt in the pocket with the phone locked, nobody else hears it. A build
   // without the Live Activity (before 1.8.12) has no such sound, and iOS would play its default
   // one instead: there, a vibration stays a silent banner, once.
-  const taps = sound ? REST_IDS : REST_IDS.slice(0, 1);
+  // With alarms allowed (1.8.23, iOS 26) the end rings as an alarm, on the Watch too, until "Vai":
+  // one notification is enough, as a fallback.
+  let alarms = false;
+  try {
+    alarms = RestActivity?.alarmsReady?.() ?? false;
+  } catch {
+    alarms = false;
+  }
+  const taps = sound && !alarms ? REST_IDS : REST_IDS.slice(0, 1);
   const ends = state.endsAt;
   const label = state.label;
   await Promise.all(

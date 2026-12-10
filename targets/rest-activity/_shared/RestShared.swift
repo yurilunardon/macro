@@ -41,6 +41,8 @@ enum RestActions {
 
   @available(iOS 17.0, *)
   static func skip() async {
+    // The rest's alarm too (RestAlarmKit.swift), stopped if it rings, taken away if it waits.
+    RestAlarmBridge.handle(["action": "cancel"])
     for activity in Activity<RestAttributes>.activities {
       await activity.end(nil, dismissalPolicy: .immediate)
     }

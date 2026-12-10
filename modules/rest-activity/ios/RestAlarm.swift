@@ -51,10 +51,26 @@ final class RestAlarm {
     })
   }
 
+  /// Alarms allowed (iOS 26, targets/rest-activity/_shared/RestAlarmKit.swift): the end of the rest
+  /// rings as an alarm, on the Apple Watch too, so the buzzing here and the Live Activity's alert
+  /// are left out.
+  static var alarmsReady: Bool { UserDefaults.standard.bool(forKey: "FuelAlarmsReady") }
+
+  /// The app's alarm bridge, by its Objective-C name: this module cannot see the app target's types.
+  static func alarm(_ info: [String: Any]) {
+    guard let bridge = NSClassFromString("FuelRestAlarmBridge") else { return }
+    _ = (bridge as AnyObject).perform(NSSelectorFromString("handle:"), with: info as NSDictionary)
+  }
+
   /// The rest ends at `endsAt`: replaces whatever was armed before. `alert` is the setting for the
   /// phone: "vibrate", "sound" (the system sound, out loud) or "silent" (the notification alone).
   func arm(endsAt: Date, sound: Bool, alert: String, label: String) {
-    let vibrate = alert != "silent"
+    // The alarm first: the first time it asks for the permission.
+    let alarms = alert != "silent" && RestAlarm.alarmsReady
+    if alert != "silent" {
+      RestAlarm.alarm(["action": "schedule", "endsAt": endsAt.timeIntervalSince1970, "label": label, "loud": alert == "sound"])
+    }
+    let vibrate = alert != "silent" && !alarms
     // From one rest to the next (or ±15 s) the session stays on: off and on again in the background
     // could let the app be suspended in between.
     cancelTimers()
@@ -85,7 +101,7 @@ final class RestAlarm {
     at(ends) { [weak self] in
       guard let self else { return }
       if sound, RestAlarm.headphones() { self.play(self.chime) }
-      if alert != "silent" { RestAlarm.alertActivity(label: label, loud: alert == "sound") }
+      if alert != "silent" && !alarms { RestAlarm.alertActivity(label: label, loud: alert == "sound") }
       if vibrate { self.startBuzzing() } else { self.at(5) { [weak self] in self?.stop() } }
     }
     if sound {
@@ -95,6 +111,14 @@ final class RestAlarm {
 
   /// The rest is over by hand, skipped, or the workout ended: quiet, and the app may sleep again.
   func disarm() {
+    // Ended by hand, skipped, or the next set: the alarm goes too, if it rings or waits.
+    RestAlarm.alarm(["action": "cancel"])
+    quiet()
+  }
+
+  /// Quiet here, the alarm left as it is: after the buzzing's two minutes, or a few seconds after an
+  /// end that the alarm rings for.
+  private func quiet() {
     cancelTimers()
     guard armed else { return }
     armed = false
@@ -104,7 +128,7 @@ final class RestAlarm {
   }
 
   private func stop() {
-    disarm()
+    quiet()
   }
 
   private func cancelTimers() {
