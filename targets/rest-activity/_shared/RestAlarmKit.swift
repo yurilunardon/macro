@@ -68,7 +68,6 @@ final class RestAlarmBridge: NSObject {
     let configuration = AlarmManager.AlarmConfiguration<RestAlarmMetadata>.alarm(
       schedule: .fixed(date),
       attributes: attributes,
-      appEntityIdentifier: nil,
       stopIntent: RestSkipIntent(),
       secondaryIntent: nil,
       // "Vibrazione": the app's sound of silence (app.json), so it is felt and not heard.
