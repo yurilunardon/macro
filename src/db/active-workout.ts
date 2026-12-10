@@ -10,6 +10,11 @@ export const ACTIVE_WORKOUT_TOPICS: readonly Topic[] = ['training', 'settings'];
 
 export async function loadActiveWorkout(db: SQLiteDatabase) {
   const active = await getActiveWorkout(db);
-  const [workout, restAlert, warmUpSkips] = await Promise.all([active ? getWorkout(db, active.id) : Promise.resolve(null), getSetting(db, 'restAlert'), getSetting(db, 'warmUpSkips')]);
-  return { workout, alert: restAlert ?? ('vibrate' as const), warmUpSkips: warmUpSkips ?? 0 };
+  const [workout, restAlert, restCues, warmUpSkips] = await Promise.all([
+    active ? getWorkout(db, active.id) : Promise.resolve(null),
+    getSetting(db, 'restAlert'),
+    getSetting(db, 'restCues'),
+    getSetting(db, 'warmUpSkips'),
+  ]);
+  return { workout, alert: restAlert ?? ('vibrate' as const), cues: restCues ?? true, warmUpSkips: warmUpSkips ?? 0 };
 }

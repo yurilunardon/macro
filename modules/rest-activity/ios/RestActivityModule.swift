@@ -33,6 +33,8 @@ public class RestActivityModule: Module {
     OnCreate {
       self.observer = NotificationCenter.default.addObserver(forName: Notification.Name("FuelRestAction"), object: nil, queue: .main) { [weak self] note in
         let info = note.userInfo ?? [:]
+        // "Salta" or "Vai" on the Lock Screen: quiet at once, before JS hears of it.
+        if info["action"] as? String == "skip" { RestAlarm.shared.disarm() }
         self?.sendEvent("onAction", [
           "action": info["action"] as? String ?? "",
           "seconds": info["seconds"] as? Int ?? 0,
@@ -69,6 +71,20 @@ public class RestActivityModule: Module {
         } else {
           _ = try? Activity.request(attributes: RestAttributes(title: title), content: content, pushType: nil)
         }
+      }
+    }
+
+    /// The end of the rest, with the phone put down (RestAlarm.swift): awake until then, ticks and
+    /// chime in the headphones (`sound`), quick buzzes until the next set, the Watch (`alert`).
+    Function("arm") { (endsAt: Double, sound: Bool, alert: String, label: String) in
+      DispatchQueue.main.async {
+        RestAlarm.shared.arm(endsAt: Date(timeIntervalSince1970: endsAt / 1000), sound: sound, alert: alert, label: label)
+      }
+    }
+
+    Function("disarm") { () in
+      DispatchQueue.main.async {
+        RestAlarm.shared.disarm()
       }
     }
 

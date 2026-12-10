@@ -27,6 +27,8 @@ let state: RestState | null = null;
 /** When the last rest was ended by hand: "Vai" or "Salta". */
 let endedByHand: number | null = null;
 let alert: RestAlert = 'vibrate';
+/** Ticks and a chime in the headphones at the end of the rest. */
+let cues = true;
 let finishTimer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
@@ -73,6 +75,16 @@ function armFinish(): void {
   clearTimeout(finishTimer);
   clearInterval(buzz);
   Vibration.cancel();
+  // From 1.8.21 the app does it all natively, awake with the phone locked too.
+  if (RestActivity?.arm && RestActivity.disarm) {
+    try {
+      if (state) RestActivity.arm(state.endsAt, cues, alert, state.label);
+      else RestActivity.disarm();
+      return;
+    } catch {
+      // Fall back to the vibration below.
+    }
+  }
   if (!state) return;
   const ending = state;
   finishTimer = setTimeout(() => {
@@ -123,8 +135,9 @@ function set(next: RestState | null): void {
  * end is a timestamp plus a scheduled notification) and can be stretched or skipped.
  */
 export const restTimer = {
-  start(seconds: number, label: string, options: { alert: RestAlert; title: string }): void {
+  start(seconds: number, label: string, options: { alert: RestAlert; cues: boolean; title: string }): void {
     alert = options.alert;
+    cues = options.cues;
     endedByHand = null;
     set({ endsAt: Date.now() + seconds * 1000, total: seconds, label, title: options.title });
   },

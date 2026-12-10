@@ -103,7 +103,8 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
         getDoseChanges(database, date, date),
       ]);
       // The day's doses, each in the meal of its time: what was taken where it was taken, the rest
-      // until the day is over. A training day by the diary stands for the calendar's busy days.
+      // where they were planned, past days too, to be ticked late (a dose taken after midnight).
+      // A training day by the diary stands for the calendar's busy days.
       const doses = buildDay({
         date,
         supplements,
@@ -113,7 +114,7 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
         weighIn: { ...DEFAULT_WEIGH_IN, enabled: false },
         weight: null,
       })
-        .flatMap((e) => (e.kind === 'supplement' && !e.skipped && (e.done || date >= today) ? [e] : []))
+        .flatMap((e) => (e.kind === 'supplement' && !e.skipped ? [e] : []))
         // A shake taken is already in the meal as a food, with its calories: once is enough.
         .filter((d) => !d.done || !entries.some((e) => sameProduct(d.supplement.name, e.name)));
       return {
@@ -572,7 +573,7 @@ export const DayPage = memo(function DayPage({ date, today, interactive, onReady
                   .filter((d) => mealForClock(d.at) === meal.key && !skipping.has(d.key))
                   .map((dose) => {
                     const done = ticks.get(dose.key)?.done ?? dose.done;
-                    const row = <DoseRow dose={dose} done={done} interactive={interactive} onToggle={() => void toggleDose(dose)} />;
+                    const row = <DoseRow dose={dose} done={done} past={date < today} interactive={interactive} onToggle={() => void toggleDose(dose)} />;
                     return (
                       <Animated.View
                         key={dose.key}
@@ -639,10 +640,10 @@ type SupplementDose = Extract<DayEntry, { kind: 'supplement' }>;
  * A dose of a supplement among the foods of its meal: a circle to tick, as in the calendar, its
  * name and how much, and when it was taken or is meant to be.
  */
-function DoseRow({ dose, done, interactive, onToggle }: { dose: SupplementDose; done: boolean; interactive: boolean; onToggle: () => void }) {
+function DoseRow({ dose, done, past, interactive, onToggle }: { dose: SupplementDose; done: boolean; past: boolean; interactive: boolean; onToggle: () => void }) {
   const theme = useTheme();
   const s = dose.supplement;
-  const when = done ? (dose.done ? `presa alle ${dose.at}` : 'presa adesso') : `alle ${dose.planned}`;
+  const when = done ? (dose.done ? `presa alle ${dose.at}` : past ? 'presa' : 'presa adesso') : past ? `non presa · alle ${dose.planned}` : `alle ${dose.planned}`;
   return (
     <Pressable
       disabled={!interactive}

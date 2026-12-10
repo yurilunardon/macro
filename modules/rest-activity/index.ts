@@ -5,6 +5,13 @@ type RestActivityModule = {
   /** Times in milliseconds since 1970. Starts the activity, or changes the one there is. */
   show(title: string, label: string, startedAt: number, endsAt: number): void;
   hide(): void;
+  /**
+   * The end of the rest with the phone put down (from 1.8.21): the app stays awake until then,
+   * ticks and a chime in the headphones only (`sound`), quick buzzes until the next set and an
+   * alert on the Lock Screen and the Apple Watch (unless `alert` is "silent"). Ms since 1970.
+   */
+  arm?(endsAt: number, sound: boolean, alert: 'silent' | 'vibrate' | 'sound', label: string): void;
+  disarm?(): void;
   /** A button pressed on the Lock Screen (from 1.8.15): the activity has already changed. */
   addListener?(event: 'onAction', listener: (e: { action: 'adjust' | 'skip' | ''; seconds: number }) => void): { remove(): void };
 };

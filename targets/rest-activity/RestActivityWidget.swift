@@ -20,7 +20,7 @@ private let accent = Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255)
 struct RestLiveActivity: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: RestAttributes.self) { context in
-      LockScreenRest(state: context.state, title: context.attributes.title, over: context.isStale)
+      RestPresentation(state: context.state, title: context.attributes.title, over: context.isStale)
         .activityBackgroundTint(Color.black.opacity(0.55))
         .activitySystemActionForegroundColor(accent)
         .widgetURL(URL(string: "macro://workout"))
@@ -52,7 +52,12 @@ struct RestLiveActivity: Widget {
               .font(.footnote)
               .foregroundStyle(.secondary)
               .lineLimit(1)
-            if !over {
+            if over {
+              Button(intent: RestSkipIntent()) {
+                Pill(text: "Vai", fill: accent, ink: .black, height: 30)
+              }
+              .buttonStyle(.plain)
+            } else {
               RestButtons(height: 30)
             }
           }
@@ -73,6 +78,54 @@ struct RestLiveActivity: Widget {
       .widgetURL(URL(string: "macro://workout"))
       .keylineTint(accent)
     }
+    // On the Apple Watch, in the Smart Stack: its own layout, the countdown big enough to read at a glance.
+    .supplementalActivityFamilies([.small])
+  }
+}
+
+/// The Lock Screen, or the Apple Watch's Smart Stack, which asks for the small family.
+private struct RestPresentation: View {
+  @Environment(\.activityFamily) private var family
+  let state: RestAttributes.ContentState
+  let title: String
+  let over: Bool
+
+  var body: some View {
+    if family == .small {
+      WatchRest(state: state, over: over)
+    } else {
+      LockScreenRest(state: state, title: title, over: over)
+    }
+  }
+}
+
+/// The rest on the wrist: what it is, the time left in large, the bar, what comes next.
+private struct WatchRest: View {
+  let state: RestAttributes.ContentState
+  let over: Bool
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 4) {
+        Image(systemName: over ? "checkmark.circle.fill" : "timer")
+          .foregroundStyle(accent)
+        Text(over ? "RECUPERO FINITO" : "RECUPERO")
+          .foregroundStyle(.secondary)
+      }
+      .font(.caption2.weight(.semibold))
+      Countdown(state: state, over: over)
+        .font(.system(size: 32, weight: .bold, design: .rounded))
+        .foregroundStyle(accent)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+      RestBar(state: state, over: over)
+      Text(state.label)
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, 4)
   }
 }
 
@@ -108,7 +161,13 @@ private struct LockScreenRest: View {
         }
       }
       RestBar(state: state, over: over)
-      if !over {
+      if over {
+        // The alarm goes on until the next set: stopped from here without opening the app.
+        Button(intent: RestSkipIntent()) {
+          Pill(text: "Vai", fill: accent, ink: .black, height: 34)
+        }
+        .buttonStyle(.plain)
+      } else {
         RestButtons(height: 34)
       }
     }

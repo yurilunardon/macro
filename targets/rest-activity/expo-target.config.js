@@ -12,6 +12,7 @@ module.exports = {
   name: 'RestWidget',
   displayName: 'Fuel',
   bundleIdentifier: '.restactivity',
-  deploymentTarget: '17.0',
+  // 18: the Apple Watch's own layout (supplementalActivityFamilies).
+  deploymentTarget: '18.0',
   frameworks: ['SwiftUI', 'WidgetKit', 'ActivityKit'],
 };

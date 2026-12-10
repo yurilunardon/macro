@@ -34,6 +34,8 @@ type SettingsMap = {
    * silence, which iOS plays as its vibration), or the system sound. Missing means a vibration.
    */
   restAlert: RestAlert;
+  /** Three ticks and a chime in the headphones (never the speaker) as a rest ends. Missing means on. */
+  restCues: boolean;
   /** Which name of the exercises comes first. */
   exerciseNames: 'en' | 'it';
   /** The day picked as the next workout, until a workout starts after `chosenAt`. */

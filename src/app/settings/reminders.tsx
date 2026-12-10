@@ -21,6 +21,7 @@ export default function RemindersScreen() {
   const [permission, setPermission] = useState<'granted' | 'denied' | 'unknown'>('unknown');
   const { data } = useLiveQuery('reminders', (database) => getSetting(database, 'reminders'), ['settings']);
   const { data: restAlert } = useLiveQuery('rest-alert', (database) => getSetting(database, 'restAlert'), ['settings']);
+  const { data: restCues } = useLiveQuery('rest-cues', (database) => getSetting(database, 'restCues'), ['settings']);
 
   useEffect(() => {
     let cancelled = false;
@@ -134,9 +135,15 @@ export default function RemindersScreen() {
         value={restAlert ?? 'vibrate'}
         onChange={(value) => void setSetting(db, 'restAlert', value)}
       />
-      <SectionFooter>
-        A telefono bloccato: «Vibrazione» vibra senza suono, «Suono» suona e in silenzioso vibra, «Solo avviso» mostra solo la notifica. Ad app aperta vibra sempre. Il recupero si vede anche nella schermata di blocco.
-      </SectionFooter>
+      <ListGroup>
+        <Row
+          title="Suono nelle cuffie"
+          subtitle="3, 2, 1 e un suono · mai dall’altoparlante"
+          chevron={false}
+          detail={switchFor(restCues ?? true, (v) => void setSetting(db, 'restCues', v), 'Suono nelle cuffie')}
+        />
+      </ListGroup>
+      <SectionFooter>«Vibrazione»: tre colpi ogni 2 secondi finché non riparti. «Suono»: suona dal telefono.</SectionFooter>
     </ScreenScroll>
   );
 }
