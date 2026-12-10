@@ -24,7 +24,7 @@ const SUPPLEMENT_LIMIT = 50;
 // app instead (the timer bar and a double buzz), so its banner would only be in the way.
 Notifications.setNotificationHandler({
   handleNotification: async (notification) => {
-    const inApp = notification.request.identifier === 'workout-rest';
+    const inApp = notification.request.identifier.startsWith('workout-rest');
     return {
       shouldShowBanner: !inApp,
       shouldShowList: !inApp,

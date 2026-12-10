@@ -8,7 +8,12 @@ import { RestActivity } from '../../modules/rest-activity';
 import { ensureNotificationPermission } from './reminders';
 
 /** Outside the "macro-" prefix, so the reminders' rescheduling never cancels a running rest. */
-export const REST_NOTIFICATION_ID = 'workout-rest';
+/**
+ * The end-of-rest notification. Not "workout-rest" any more: 1.8.21–1.8.22 take that one away two
+ * seconds before the end, leaving the tap to the Live Activity's alert, which never reaches the
+ * Apple Watch. A notification does: with the phone put down it taps the wrist (round 34).
+ */
+export const REST_NOTIFICATION_ID = 'workout-rest-end';
 
 export type RestState = {
   endsAt: number;
