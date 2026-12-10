@@ -48,22 +48,37 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+/**
+ * The Apple Watch is tapped only by a notification, once each (round 34: one was not enough with
+ * the phone put down): a few, a moment apart, until the next set or "Vai" takes them all away.
+ */
+const WATCH_TAPS = 5;
+const WATCH_EVERY_MS = 4000;
+const REST_IDS = Array.from({ length: WATCH_TAPS }, (_, k) => (k === 0 ? REST_NOTIFICATION_ID : `${REST_NOTIFICATION_ID}-${k}`));
+
 async function schedule(): Promise<void> {
-  await Notifications.cancelScheduledNotificationAsync(REST_NOTIFICATION_ID).catch(() => {});
+  // Whatever was waiting goes, and so do the ones already shown: they would pile up in the list.
+  await Promise.all(
+    REST_IDS.flatMap((id) => [Notifications.cancelScheduledNotificationAsync(id).catch(() => {}), Notifications.dismissNotificationAsync(id).catch(() => {})]),
+  );
   if (!state || state.endsAt <= Date.now()) return;
   if (!(await ensureNotificationPermission())) return;
-  await Notifications.scheduleNotificationAsync({
-    identifier: REST_NOTIFICATION_ID,
-    content: {
-      title: 'Recupero finito',
-      body: state.label,
-      // A vibration by default: felt in the pocket with the phone locked, nobody else hears it.
-      // A build without the Live Activity (before 1.8.12) has no such sound either, and iOS would
-      // play its default one instead: there, a vibration stays a silent banner.
-      sound: alert === 'sound' ? 'default' : alert === 'vibrate' && RestActivity ? VIBRATE_SOUND : false,
-    },
-    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(state.endsAt) },
-  }).catch(() => {});
+  const sound = alert === 'sound' ? 'default' : alert === 'vibrate' && RestActivity ? VIBRATE_SOUND : false;
+  // A vibration by default: felt in the pocket with the phone locked, nobody else hears it. A build
+  // without the Live Activity (before 1.8.12) has no such sound, and iOS would play its default
+  // one instead: there, a vibration stays a silent banner, once.
+  const taps = sound ? REST_IDS : REST_IDS.slice(0, 1);
+  const ends = state.endsAt;
+  const label = state.label;
+  await Promise.all(
+    taps.map((identifier, k) =>
+      Notifications.scheduleNotificationAsync({
+        identifier,
+        content: { title: 'Recupero finito', body: label, sound },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(ends + k * WATCH_EVERY_MS) },
+      }).catch(() => {}),
+    ),
+  );
 }
 
 /** How often the phone buzzes once the rest is over, and for how long at most. */
