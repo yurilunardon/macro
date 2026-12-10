@@ -52,8 +52,8 @@ function subscribe(listener: () => void): () => void {
  * The Apple Watch is tapped only by a notification, once each (round 34: one was not enough with
  * the phone put down): a few, a moment apart, until the next set or "Vai" takes them all away.
  */
-const WATCH_TAPS = 5;
-const WATCH_EVERY_MS = 4000;
+const WATCH_TAPS = 10;
+const WATCH_EVERY_MS = 1500;
 const REST_IDS = Array.from({ length: WATCH_TAPS }, (_, k) => (k === 0 ? REST_NOTIFICATION_ID : `${REST_NOTIFICATION_ID}-${k}`));
 
 async function schedule(): Promise<void> {
