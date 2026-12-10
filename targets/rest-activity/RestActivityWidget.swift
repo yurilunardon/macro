@@ -113,16 +113,32 @@ private struct WatchRest: View {
           .foregroundStyle(.secondary)
       }
       .font(.caption2.weight(.semibold))
-      Countdown(state: state, over: over)
-        .font(.system(size: 32, weight: .bold, design: .rounded))
-        .foregroundStyle(accent)
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
-      RestBar(state: state, over: over)
-      Text(state.label)
-        .font(.caption2)
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
+      if over {
+        // Over: "Vai" on the wrist stops the buzzing and starts the next set, as on the Lock Screen.
+        HStack(spacing: 8) {
+          Countdown(state: state, over: over)
+            .font(.system(size: 26, weight: .bold, design: .rounded))
+            .foregroundStyle(accent)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+          Spacer(minLength: 0)
+          Button(intent: RestSkipIntent()) {
+            Pill(text: "Vai", fill: accent, ink: .black, height: 32)
+          }
+          .buttonStyle(.plain)
+        }
+      } else {
+        Countdown(state: state, over: over)
+          .font(.system(size: 32, weight: .bold, design: .rounded))
+          .foregroundStyle(accent)
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
+        RestBar(state: state, over: over)
+        Text(state.label)
+          .font(.caption2)
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, 4)
